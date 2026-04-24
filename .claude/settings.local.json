@@ -10,7 +10,9 @@
       "Bash(rtk gh *)",
       "Bash(git init *)",
       "Bash(git remote *)",
-      "Bash(git checkout *)"
+      "Bash(git checkout *)",
+      "Bash(git config *)",
+      "Bash(git rebase *)"
     ]
   }
 }
