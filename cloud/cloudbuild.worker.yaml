@@ -1,0 +1,20 @@
+steps:
+- name: 'gcr.io/cloud-builders/docker'
+  args:
+    - build
+    - --no-cache
+    - -f
+    - cloud/Dockerfile.worker
+    - -t
+    - '$_IMAGE_WORKER'
+    - .
+  timeout: '3600s'
+
+images:
+- '$_IMAGE_WORKER'
+
+timeout: '3600s'
+
+options:
+  machineType: 'E2_HIGHCPU_32'
+  logging: CLOUD_LOGGING_ONLY

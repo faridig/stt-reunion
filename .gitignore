@@ -1,0 +1,27 @@
+# Secrets — NE JAMAIS commiter
+.env
+.claude/
+
+# Données générées
+outputs/
+temp/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Cache HuggingFace (modèles lourds)
+.cache/
+~/.cache/huggingface/
+
+# Docker
+*.tar
+
+# IDE
+.idea/
+.vscode/
+*.swp

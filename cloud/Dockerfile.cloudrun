@@ -1,0 +1,22 @@
+# Image Cloud Run — interface FastAPI (sans GPU)
+# Build depuis la racine du projet :
+#   docker build -f cloud/Dockerfile.cloudrun -t nxtfood-stt:cloudrun .
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY cloud/requirements.cloudrun.txt .
+RUN pip install --no-cache-dir -r requirements.cloudrun.txt
+
+COPY cloud/app_cloud.py .
+
+ENV PORT=8080
+
+EXPOSE 8080
+
+CMD ["uvicorn", "app_cloud:app", "--host", "0.0.0.0", "--port", "8080"]

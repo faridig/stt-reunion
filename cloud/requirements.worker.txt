@@ -1,0 +1,8 @@
+# Dépendances du worker Cloud Run GPU
+# torch, torchaudio, torchvision et whisperx sont installés séparément dans le Dockerfile
+# pour contrôler l'ordre et éviter que le resolver pip ne supprime whisperx.
+pyannote.audio>=4.0.0
+pydub==0.25.1
+ffmpeg-python==0.2.0
+python-dotenv==1.0.1
+huggingface-hub>=0.22.0,<1.0.0

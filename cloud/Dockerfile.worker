@@ -1,0 +1,62 @@
+# Image worker Cloud Run GPU — transcription + envoi email
+# Build depuis la racine du projet :
+#   docker build -f cloud/Dockerfile.worker -t nxtfood-stt:worker .
+
+FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
+
+WORKDIR /app
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# Dépendances système + pip bootstrappé pour python3.11
+# python3-pip sur Ubuntu 22.04 cible Python 3.10 par défaut — on installe pip
+# directement via get-pip.py pour garantir que tout va dans python3.11 site-packages.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 \
+    python3.11-dev \
+    ffmpeg \
+    curl \
+    git \
+    libffi-dev \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf python3.11 /usr/bin/python3 \
+    && ln -sf python3 /usr/bin/python \
+    && curl -sS https://bootstrap.pypa.io/get-pip.py | python3.11 \
+    && python3.11 --version && python3.11 -m pip --version
+
+COPY cloud/requirements.worker.txt .
+COPY cloud/requirements.cloud.txt .
+
+# 1. cffi / cryptography
+RUN python3.11 -m pip install --no-cache-dir cffi cryptography
+
+# 2. PyTorch CUDA (doit précéder whisperx et pyannote)
+RUN python3.11 -m pip install --no-cache-dir \
+    torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 \
+    --index-url https://download.pytorch.org/whl/cu128
+
+# 3. Autres dépendances worker + cloud
+RUN python3.11 -m pip install --no-cache-dir \
+    -r requirements.worker.txt \
+    -r requirements.cloud.txt
+
+# 4. WhisperX en dernier — rien ne peut le supprimer après cette étape
+RUN python3.11 -m pip install --no-cache-dir \
+    "git+https://github.com/m-bain/whisperX.git@v3.8.5"
+
+# 5. Vérifications — le build échoue si un import manque
+RUN python3.11 -c "from whisperx import load_model; print('OK whisperx')"
+RUN python3.11 -c "import torch; print('OK torch:', torch.__version__)"
+RUN python3.11 -c "import fastapi, uvicorn; print('OK fastapi + uvicorn')"
+
+# Code du pipeline
+COPY transcriber.py .
+COPY formatter.py .
+
+# Code V2
+COPY cloud/worker.py .
+COPY cloud/notifier.py .
+
+CMD ["python3.11", "-m", "uvicorn", "worker:app", "--host", "0.0.0.0", "--port", "8080"]
