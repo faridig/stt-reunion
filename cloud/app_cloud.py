@@ -7,13 +7,18 @@ CORS vers GCS fonctionne avec l'origine correcte.
 import datetime
 import json
 import logging
+import mimetypes
 import os
 import uuid
+
+mimetypes.add_type("font/otf", ".otf")
+mimetypes.add_type("font/ttf", ".ttf")
 
 import google.auth
 import google.auth.transport.requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from google.cloud import firestore, storage, tasks_v2
 from google.cloud.firestore import SERVER_TIMESTAMP
 from pydantic import BaseModel
@@ -32,6 +37,7 @@ WORKER_URL = os.getenv("WORKER_URL", "")
 FIRESTORE_COLLECTION = os.getenv("FIRESTORE_COLLECTION", "jobs")
 
 app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Clients GCP — initialisés une seule fois au démarrage du container
 _gcs_client: storage.Client | None = None
@@ -158,61 +164,393 @@ PAGE_HTML = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Transcription de réunions — NxtFood</title>
 <style>
-  *, *::before, *::after { box-sizing: border-box; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-         background: #f5f7fa; margin: 0; padding: 0; color: #1a1a2e; }
-  .card { background: #fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08);
-          padding: 40px; max-width: 560px; margin: 48px auto; }
-  h1 { font-size: 1.5rem; margin: 0 0 6px; }
-  .subtitle { color: #555; margin: 0 0 28px; font-size: 0.95rem; line-height: 1.5; }
-  label { display: block; font-weight: 600; font-size: 0.85rem;
-          color: #444; margin-bottom: 5px; }
-  input[type=email], select { width: 100%; padding: 10px 12px; font-size: 0.95rem;
-    border: 1.5px solid #d0d5dd; border-radius: 8px; margin-bottom: 18px;
-    outline: none; transition: border .2s; }
-  input[type=email]:focus, select:focus { border-color: #1E6FE8; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px;
-         border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 600;
-         cursor: pointer; transition: opacity .2s; }
-  .btn-primary { background: #1E6FE8; color: #fff; width: 100%; justify-content: center; }
-  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-secondary { background: #f0f4f8; color: #444; font-size: 0.88rem; margin-top: 12px; }
-  .drop-zone { border: 2px dashed #b0b9c6; border-radius: 10px; padding: 36px 24px;
-               text-align: center; cursor: pointer; transition: all .2s; margin-bottom: 20px; }
-  .drop-zone:hover, .drop-zone.dragover { border-color: #1E6FE8; background: #f0f6ff; }
-  .drop-zone .icon { font-size: 2.2rem; }
-  .drop-zone .hint { color: #777; font-size: 0.88rem; margin-top: 6px; }
-  #file-real { display: none; }
-  .progress-wrap { margin-top: 16px; }
-  .progress-track { background: #e8edf3; border-radius: 6px; height: 16px; overflow: hidden; }
-  .progress-fill { height: 100%; background: #1E6FE8; width: 0%; transition: width .3s; }
-  .progress-text { font-size: 0.82rem; color: #666; margin-top: 5px; }
-  .alert { padding: 12px 16px; border-radius: 8px; font-size: 0.9rem; margin-top: 16px; }
-  .alert-ok  { background: #d4f8e8; color: #0d6832; border: 1px solid #b0e8cc; }
-  .alert-err { background: #fde8e8; color: #8b1a1a; border: 1px solid #f5c0c0; }
-  .info-box { background: #f0f6ff; border: 1px solid #c2d9f8; border-radius: 8px;
-              padding: 14px 16px; font-size: 0.85rem; color: #1a3f6f; line-height: 1.7;
-              margin-bottom: 24px; }
-  .step-badge { display: inline-block; background: #1E6FE8; color: #fff; font-size: 0.75rem;
-                font-weight: 700; padding: 2px 8px; border-radius: 20px; margin-right: 6px; }
-  .hidden { display: none !important; }
-  .file-name { font-weight: 600; font-size: 0.92rem; margin-top: 6px; color: #1E6FE8; }
+@font-face {
+  font-family: 'Cocogoose Pro';
+  src: url('/static/fonts/Cocogoose-Pro-Bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cocogoose Pro';
+  src: url('/static/fonts/Cocogoose-Pro-Text-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cocogoose Pro';
+  src: url('/static/fonts/Cocogoose-Pro-Text-Bold.otf') format('opentype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --pink:   #E72377;
+  --green:  #49A02F;
+  --black:  #1A1A1A;
+  --white:  #FFFFFF;
+  --yellow: #F0C707;
+}
+
+body {
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 400;
+  background: var(--pink);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* ── Sticker déco ── */
+.deco {
+  position: fixed;
+  pointer-events: none;
+  user-select: none;
+}
+.deco-star-y  { top: 5%;  left: 4%;  width: 64px; transform: rotate(12deg); }
+.deco-flamme  { top: 8%;  right: 5%; width: 56px; transform: rotate(-8deg); }
+.deco-star-g  { bottom: 10%; left: 6%;  width: 48px; transform: rotate(-15deg); }
+.deco-rock    { bottom: 6%;  right: 4%; width: 72px; transform: rotate(5deg); }
+
+/* ── Logo ── */
+.logo-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 28px;
+}
+.logo-wrap img {
+  height: 52px;
+  filter: drop-shadow(2px 3px 0px rgba(0,0,0,0.3));
+}
+
+/* ── Card ── */
+.card {
+  background: var(--black);
+  border-radius: 20px;
+  padding: 40px 36px;
+  width: 100%;
+  max-width: 520px;
+  border: 3px solid var(--black);
+  box-shadow: 8px 10px 0px rgba(0,0,0,0.4);
+  position: relative;
+}
+
+/* ── Titre ── */
+.card-title {
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--white);
+  letter-spacing: -0.01em;
+  margin-bottom: 8px;
+}
+.card-subtitle {
+  font-size: 13px;
+  color: rgba(255,255,255,0.65);
+  line-height: 1.5;
+  margin-bottom: 28px;
+}
+
+/* ── Info box ── */
+.info-box {
+  background: rgba(231,35,119,0.18);
+  border: 1.5px solid rgba(231,35,119,0.4);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 12px;
+  color: rgba(255,255,255,0.8);
+  line-height: 1.7;
+  margin-bottom: 24px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.info-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+/* ── Labels & Inputs ── */
+label {
+  display: block;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255,255,255,0.5);
+  margin-bottom: 6px;
+  margin-top: 18px;
+}
+label:first-of-type { margin-top: 0; }
+
+input[type=email],
+select {
+  width: 100%;
+  padding: 12px 14px;
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  background: rgba(255,255,255,0.07);
+  border: 1.5px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  color: var(--white);
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+  appearance: none;
+  -webkit-appearance: none;
+}
+input[type=email]::placeholder { color: rgba(255,255,255,0.25); }
+input[type=email]:focus,
+select:focus {
+  border-color: var(--pink);
+  background: rgba(231,35,119,0.1);
+}
+select option { background: #2a2a2a; color: #fff; }
+
+/* ── Boutons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 24px;
+  border: none;
+  border-radius: 10px;
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 0.15s, opacity 0.15s, box-shadow 0.15s;
+  width: 100%;
+  margin-top: 22px;
+}
+.btn-primary {
+  background: var(--pink);
+  color: var(--white);
+  box-shadow: 4px 5px 0px rgba(0,0,0,0.4);
+  border: 2px solid rgba(0,0,0,0.3);
+}
+.btn-primary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 7px 0px rgba(0,0,0,0.4);
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: 2px 3px 0px rgba(0,0,0,0.4);
+}
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-secondary {
+  background: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.55);
+  font-size: 12px;
+  margin-top: 10px;
+  padding: 10px 16px;
+  box-shadow: none;
+  border: 1.5px solid rgba(255,255,255,0.1);
+}
+.btn-secondary:hover {
+  background: rgba(255,255,255,0.13);
+  color: var(--white);
+}
+
+/* ── Cartouche step badge ── */
+.step-cartouche {
+  display: inline-block;
+  background: var(--pink);
+  color: var(--white);
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 12px;
+  border-radius: 8px;
+  transform: rotate(-4deg);
+  border: 2px solid rgba(0,0,0,0.2);
+  margin-bottom: 14px;
+  box-shadow: 2px 3px 0px rgba(0,0,0,0.25);
+}
+
+.step-title {
+  font-size: 14px;
+  color: rgba(255,255,255,0.75);
+  margin-bottom: 18px;
+  line-height: 1.4;
+}
+.step-title strong { color: var(--white); font-weight: 600; }
+
+/* ── Drop zone ── */
+.drop-zone {
+  border: 2px dashed rgba(231,35,119,0.5);
+  border-radius: 14px;
+  padding: 32px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-bottom: 16px;
+  background: rgba(231,35,119,0.06);
+}
+.drop-zone:hover,
+.drop-zone.dragover {
+  border-color: var(--pink);
+  background: rgba(231,35,119,0.14);
+}
+.drop-zone .dz-icon {
+  font-size: 2rem;
+  margin-bottom: 8px;
+  display: block;
+}
+.drop-zone .dz-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.8);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.drop-zone .dz-hint {
+  font-size: 11px;
+  color: rgba(255,255,255,0.35);
+  margin-top: 5px;
+}
+#file-real { display: none; }
+
+/* ── Progress ── */
+.progress-wrap { margin-top: 14px; }
+.progress-track {
+  background: rgba(255,255,255,0.1);
+  border-radius: 6px;
+  height: 10px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--pink), #ff5ba7);
+  width: 0%;
+  transition: width 0.3s;
+  border-radius: 6px;
+}
+.progress-text {
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  margin-top: 6px;
+  letter-spacing: 0.03em;
+}
+
+/* ── Alerts ── */
+.alert {
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  margin-top: 14px;
+  line-height: 1.5;
+}
+.alert-ok {
+  background: rgba(73,160,47,0.2);
+  color: #a3eab0;
+  border: 1.5px solid rgba(73,160,47,0.4);
+}
+.alert-err {
+  background: rgba(255,80,80,0.15);
+  color: #ffaaaa;
+  border: 1.5px solid rgba(255,80,80,0.3);
+}
+
+/* ── Succès ── */
+.success-block {
+  text-align: center;
+  padding: 8px 0 4px;
+}
+.success-icon {
+  font-size: 3rem;
+  display: block;
+  margin-bottom: 12px;
+}
+.success-title {
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 22px;
+  text-transform: uppercase;
+  color: var(--white);
+  line-height: 1;
+  margin-bottom: 14px;
+}
+.success-body {
+  font-size: 13px;
+  color: rgba(255,255,255,0.65);
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+.success-body strong { color: var(--white); }
+.success-ref {
+  font-size: 10px;
+  color: rgba(255,255,255,0.3);
+  margin-top: 8px;
+  font-family: monospace;
+}
+
+/* ── Divider ── */
+.divider {
+  border: none;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin: 24px 0;
+}
+
+/* ── Signature bas de page ── */
+.page-footer {
+  margin-top: 20px;
+  font-size: 11px;
+  color: rgba(255,255,255,0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hidden { display: none !important; }
 </style>
 </head>
 <body>
+
+<!-- Stickers déco -->
+<img src="/static/assets/sticker-star-yellow.png" class="deco deco-star-y" alt="">
+<img src="/static/assets/sticker-flamme.png"      class="deco deco-flamme" alt="">
+<img src="/static/assets/sticker-star-green.png"  class="deco deco-star-g" alt="">
+<img src="/static/assets/sticker-hand-rock.png"   class="deco deco-rock"   alt="">
+
+<!-- Logo -->
+<div class="logo-wrap">
+  <img src="/static/assets/logo-white-on-transparent.png" alt="ACCRO / NxtFood">
+</div>
+
+<!-- Card principale -->
 <div class="card">
-  <h1>🎙️ Transcription de réunions</h1>
-  <p class="subtitle">
-    Uploadez votre enregistrement audio et recevez la transcription par email
-    en 15 à 30 minutes.
-  </p>
 
   <!-- ── Étape 1 : formulaire ── -->
   <div id="step1">
+    <div class="card-title">Transcription</div>
+    <p class="card-subtitle">Dépose ton enregistrement et reçois la transcription par email en 15-30 min.</p>
+
     <div class="info-box">
-      📋 <strong>Formats :</strong> MP3, WAV, FLAC &nbsp;·&nbsp;
-      ⏱️ <strong>Délai :</strong> 15-30 min &nbsp;·&nbsp;
-      📧 <strong>Résultat :</strong> fichier .md par email
+      <span class="info-pill">🎵 MP3 · WAV · FLAC</span>
+      <span class="info-pill">⏱ 15-30 min</span>
+      <span class="info-pill">📧 Résultat .md</span>
     </div>
 
     <label for="email">Adresse email</label>
@@ -241,17 +579,17 @@ PAGE_HTML = """<!DOCTYPE html>
 
   <!-- ── Étape 2 : upload ── -->
   <div id="step2" class="hidden">
-    <p style="margin:0 0 18px; font-size:.92rem; color:#444;">
-      <span class="step-badge">2</span>
-      Sélectionnez votre fichier <strong id="fmt-label"></strong>, puis uploadez-le.
+    <div class="step-cartouche">Étape 2</div>
+    <p class="step-title">
+      Sélectionne ton fichier <strong id="fmt-label"></strong> puis uploade-le.
     </p>
 
     <div class="drop-zone" id="drop-zone"
          onclick="document.getElementById('file-real').click()"
          ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)">
-      <div class="icon">📂</div>
-      <div id="dz-text">Cliquez ou déposez votre fichier ici</div>
-      <div class="hint" id="dz-hint">WAV · MP3 · FLAC</div>
+      <span class="dz-icon">📂</span>
+      <div class="dz-label" id="dz-text">Clique ou dépose ton fichier ici</div>
+      <div class="dz-hint" id="dz-hint">WAV · MP3 · FLAC</div>
     </div>
     <input type="file" id="file-real" onchange="onFileSelected(this)" />
 
@@ -264,26 +602,32 @@ PAGE_HTML = """<!DOCTYPE html>
     <div id="alert2" class="hidden"></div>
 
     <button class="btn btn-primary" id="btn-upload" onclick="startUpload()" disabled>
-      ⬆️ Uploader le fichier
+      Uploader le fichier ↑
     </button>
     <button class="btn btn-secondary" onclick="resetToStep1()">← Retour</button>
   </div>
 
   <!-- ── Étape 3 : succès ── -->
   <div id="step3" class="hidden">
-    <div class="alert alert-ok" style="font-size:.95rem; line-height:1.6;">
-      ✅ <strong>Transcription lancée !</strong><br>
-      Le résultat sera envoyé à <strong id="email-display"></strong>
-      dans 15 à 30 minutes.<br>
-      <span style="font-size:.82rem; color:#0d6832; opacity:.8;">
-        Référence : <code id="job-display"></code>
-      </span>
+    <div class="success-block">
+      <span class="success-icon">🎙️</span>
+      <div class="success-title">Transcription lancée !</div>
+      <p class="success-body">
+        Le résultat sera envoyé à<br>
+        <strong id="email-display"></strong><br>
+        dans 15 à 30 minutes.
+      </p>
+      <div class="success-ref">Réf : <span id="job-display"></span></div>
     </div>
-    <button class="btn btn-secondary" style="margin-top:20px;" onclick="resetToStep1()">
+    <hr class="divider">
+    <button class="btn btn-secondary" style="margin-top: 0;" onclick="resetToStep1()">
       Nouvelle transcription
     </button>
   </div>
+
 </div>
+
+<p class="page-footer">NxtFood · 100% végétal</p>
 
 <script>
 let uploadUrl = null;
@@ -296,7 +640,7 @@ async function prepareUpload() {
   const model  = document.getElementById('model').value;
   const errEl  = document.getElementById('err1');
 
-  if (!email) { showErr(errEl, 'Saisissez votre adresse email.'); return; }
+  if (!email) { showErr(errEl, 'Saisis ton adresse email.'); return; }
   if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
     showErr(errEl, 'Adresse email invalide.'); return;
   }
@@ -389,7 +733,6 @@ function startUpload() {
   xhr.onload = async function() {
     if (xhr.status === 200) {
       progText.textContent = '100% — upload terminé';
-      // Lance la transcription
       try {
         const r = await fetch('/api/launch', {
           method: 'POST',
@@ -400,7 +743,6 @@ function startUpload() {
           const d = await r.json().catch(() => ({}));
           throw new Error('Erreur lancement (' + r.status + ') : ' + (d.detail || 'inconnue'));
         }
-        // Succès
         document.getElementById('email-display').textContent =
           document.getElementById('email').value.trim();
         document.getElementById('job-display').textContent = jobId;
@@ -409,21 +751,21 @@ function startUpload() {
       } catch (e) {
         showAlert(alertEl, 'err', 'Upload OK, mais erreur au lancement : ' + e.message);
         btn.disabled = false;
-        btn.textContent = '⬆️ Uploader le fichier';
+        btn.textContent = 'Uploader le fichier ↑';
       }
     } else {
-      showAlert(alertEl, 'err', 'Erreur GCS HTTP ' + xhr.status + '. Réessayez.');
+      showAlert(alertEl, 'err', 'Erreur GCS HTTP ' + xhr.status + '. Réessaie.');
       btn.disabled = false;
-      btn.textContent = '⬆️ Uploader le fichier';
+      btn.textContent = 'Uploader le fichier ↑';
     }
   };
 
   xhr.onerror = function() {
     showAlert(alertEl, 'err',
       'Erreur réseau lors de l\\'upload. ' +
-      'Vérifiez que la configuration CORS du bucket GCS est correcte.');
+      'Vérifie que la configuration CORS du bucket GCS est correcte.');
     btn.disabled = false;
-    btn.textContent = '⬆️ Uploader le fichier';
+    btn.textContent = 'Uploader le fichier ↑';
   };
 
   xhr.open('PUT', uploadUrl);
@@ -443,8 +785,8 @@ function resetToStep1() {
   document.getElementById('prog-fill').style.width = '0%';
   document.getElementById('file-real').value = '';
   document.getElementById('btn-upload').disabled = true;
-  document.getElementById('btn-upload').textContent = '⬆️ Uploader le fichier';
-  document.getElementById('dz-text').textContent = 'Cliquez ou déposez votre fichier ici';
+  document.getElementById('btn-upload').textContent = 'Uploader le fichier ↑';
+  document.getElementById('dz-text').textContent = 'Clique ou dépose ton fichier ici';
   document.getElementById('dz-hint').textContent = 'WAV · MP3 · FLAC';
 }
 

@@ -14,6 +14,7 @@ COPY cloud/requirements.cloudrun.txt .
 RUN pip install --no-cache-dir -r requirements.cloudrun.txt
 
 COPY cloud/app_cloud.py .
+COPY cloud/static ./static
 
 ENV PORT=8080
 
