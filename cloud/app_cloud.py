@@ -255,38 +255,6 @@ body {
   letter-spacing: -0.01em;
   margin-bottom: 8px;
 }
-.card-subtitle {
-  font-size: 13px;
-  color: rgba(255,255,255,0.65);
-  line-height: 1.5;
-  margin-bottom: 28px;
-}
-
-/* ── Info box ── */
-.info-box {
-  background: rgba(231,35,119,0.18);
-  border: 1.5px solid rgba(231,35,119,0.4);
-  border-radius: 12px;
-  padding: 12px 16px;
-  font-size: 12px;
-  color: rgba(255,255,255,0.8);
-  line-height: 1.7;
-  margin-bottom: 24px;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.info-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: rgba(255,255,255,0.08);
-  border-radius: 20px;
-  padding: 3px 10px;
-  font-weight: 600;
-  font-size: 11px;
-}
-
 /* ── Labels & Inputs ── */
 label {
   display: block;
@@ -300,8 +268,7 @@ label {
 }
 label:first-of-type { margin-top: 0; }
 
-input[type=email],
-select {
+input[type=email] {
   width: 100%;
   padding: 12px 14px;
   font-family: 'Cocogoose Pro', sans-serif;
@@ -313,16 +280,12 @@ select {
   color: var(--white);
   outline: none;
   transition: border-color 0.2s, background 0.2s;
-  appearance: none;
-  -webkit-appearance: none;
 }
 input[type=email]::placeholder { color: rgba(255,255,255,0.25); }
-input[type=email]:focus,
-select:focus {
+input[type=email]:focus {
   border-color: var(--pink);
   background: rgba(231,35,119,0.1);
 }
-select option { background: #2a2a2a; color: #fff; }
 
 /* ── Boutons ── */
 .btn {
@@ -372,66 +335,6 @@ select option { background: #2a2a2a; color: #fff; }
   background: rgba(255,255,255,0.13);
   color: var(--white);
 }
-
-/* ── Cartouche step badge ── */
-.step-cartouche {
-  display: inline-block;
-  background: var(--pink);
-  color: var(--white);
-  font-weight: 700;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 3px 12px;
-  border-radius: 8px;
-  transform: rotate(-4deg);
-  border: 2px solid rgba(0,0,0,0.2);
-  margin-bottom: 14px;
-  box-shadow: 2px 3px 0px rgba(0,0,0,0.25);
-}
-
-.step-title {
-  font-size: 14px;
-  color: rgba(255,255,255,0.75);
-  margin-bottom: 18px;
-  line-height: 1.4;
-}
-.step-title strong { color: var(--white); font-weight: 600; }
-
-/* ── Drop zone ── */
-.drop-zone {
-  border: 2px dashed rgba(231,35,119,0.5);
-  border-radius: 14px;
-  padding: 32px 20px;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-bottom: 16px;
-  background: rgba(231,35,119,0.06);
-}
-.drop-zone:hover,
-.drop-zone.dragover {
-  border-color: var(--pink);
-  background: rgba(231,35,119,0.14);
-}
-.drop-zone .dz-icon {
-  font-size: 2rem;
-  margin-bottom: 8px;
-  display: block;
-}
-.drop-zone .dz-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255,255,255,0.8);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.drop-zone .dz-hint {
-  font-size: 11px;
-  color: rgba(255,255,255,0.35);
-  margin-top: 5px;
-}
-#file-real { display: none; }
 
 /* ── Progress ── */
 .progress-wrap { margin-top: 14px; }
@@ -524,36 +427,6 @@ select option { background: #2a2a2a; color: #fff; }
 }
 
 .hidden { display: none !important; }
-
-/* ── Mode toggle (Fichier / Enregistrer) ── */
-.mode-toggle {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 22px;
-  background: rgba(255,255,255,0.06);
-  border-radius: 12px;
-  padding: 4px;
-}
-.mode-btn {
-  flex: 1;
-  padding: 9px 12px;
-  border: none;
-  border-radius: 9px;
-  font-family: 'Cocogoose Pro', sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: all 0.2s;
-  background: transparent;
-  color: rgba(255,255,255,0.4);
-}
-.mode-btn.active {
-  background: var(--pink);
-  color: var(--white);
-  box-shadow: 2px 3px 0px rgba(0,0,0,0.3);
-}
 
 /* ── Panneau enregistreur ── */
 .rec-panel {
@@ -659,38 +532,9 @@ select option { background: #2a2a2a; color: #fff; }
   <!-- ── Étape 1 : formulaire ── -->
   <div id="step1">
     <div class="card-title">Transcription</div>
-    <p class="card-subtitle">Dépose ton enregistrement et reçois la transcription par email en 15-30 min.</p>
-
-    <div class="info-box">
-      <span class="info-pill">🎵 MP3 · WAV · FLAC</span>
-      <span class="info-pill">⏱ 15-30 min</span>
-      <span class="info-pill">📧 Résultat .md</span>
-    </div>
-
-    <div class="mode-toggle">
-      <button class="mode-btn active" id="mode-btn-file" onclick="setMode('file')">📂 Uploader un fichier</button>
-      <button class="mode-btn"        id="mode-btn-rec"  onclick="setMode('rec')">🎙️ Enregistrer</button>
-    </div>
 
     <label for="email">Adresse email</label>
     <input type="email" id="email" placeholder="prenom.nom@nxtfood.fr" />
-
-    <div id="fmt-row">
-      <label for="fmt">Format du fichier</label>
-      <select id="fmt">
-        <option value=".mp3">MP3</option>
-        <option value=".wav">WAV</option>
-        <option value=".flac">FLAC</option>
-      </select>
-    </div>
-
-    <label for="model">Modèle Whisper</label>
-    <select id="model">
-      <option value="large-v3">large-v3 — meilleure qualité (recommandé)</option>
-      <option value="large-v2">large-v2</option>
-      <option value="medium">medium — compromis</option>
-      <option value="small">small — rapide</option>
-    </select>
 
     <button class="btn btn-primary" id="btn-prepare" onclick="prepareUpload()">
       Continuer →
@@ -698,27 +542,10 @@ select option { background: #2a2a2a; color: #fff; }
     <div id="err1" class="alert alert-err hidden"></div>
   </div>
 
-  <!-- ── Étape 2 : upload ── -->
+  <!-- ── Étape 2 : enregistrement ── -->
   <div id="step2" class="hidden">
-    <div class="step-cartouche">Étape 2</div>
-    <p class="step-title" id="step2-title-file">
-      Sélectionne ton fichier <strong id="fmt-label"></strong> puis uploade-le.
-    </p>
-    <p class="step-title hidden" id="step2-title-rec">
-      Enregistre ta réunion puis uploade-la.
-    </p>
 
-    <div class="drop-zone" id="drop-zone"
-         onclick="document.getElementById('file-real').click()"
-         ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)">
-      <span class="dz-icon">📂</span>
-      <div class="dz-label" id="dz-text">Clique ou dépose ton fichier ici</div>
-      <div class="dz-hint" id="dz-hint">WAV · MP3 · FLAC</div>
-    </div>
-    <input type="file" id="file-real" onchange="onFileSelected(this)" />
-
-    <!-- Panneau enregistreur (affiché en mode 'rec') -->
-    <div id="rec-panel" class="rec-panel hidden">
+    <div id="rec-panel" class="rec-panel">
       <div class="rec-timer" id="rec-timer">00:00</div>
       <div class="rec-limit">Max 90 min &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
       <div class="rec-meter" id="rec-meter"></div>
@@ -743,7 +570,7 @@ select option { background: #2a2a2a; color: #fff; }
     <div id="alert2" class="hidden"></div>
 
     <button class="btn btn-primary" id="btn-upload" onclick="startUpload()" disabled>
-      Uploader le fichier ↑
+      Envoyer pour transcription →
     </button>
     <button class="btn btn-secondary" onclick="resetToStep1()">← Retour</button>
   </div>
@@ -773,22 +600,13 @@ select option { background: #2a2a2a; color: #fff; }
 <script>
 let uploadUrl = null;
 let jobId = null;
-let currentMode = 'file'; // 'file' | 'rec'
 let recordedBlob = null;
-
-// ── Toggle mode Fichier / Enregistrer ────────────────────────────────────────
-function setMode(mode) {
-  currentMode = mode;
-  document.getElementById('mode-btn-file').classList.toggle('active', mode === 'file');
-  document.getElementById('mode-btn-rec').classList.toggle('active', mode === 'rec');
-  document.getElementById('fmt-row').classList.toggle('hidden', mode === 'rec');
-}
 
 // ── Étape 1 → 2 ──────────────────────────────────────────────────────────────
 async function prepareUpload() {
-  const email = document.getElementById('email').value.trim();
-  const suffix = currentMode === 'rec' ? '.wav' : document.getElementById('fmt').value;
-  const model  = document.getElementById('model').value;
+  const email  = document.getElementById('email').value.trim();
+  const suffix = '.wav';
+  const model  = 'large-v3';
   const errEl  = document.getElementById('err1');
 
   if (!email) { showErr(errEl, 'Saisis ton adresse email.'); return; }
@@ -815,15 +633,9 @@ async function prepareUpload() {
     uploadUrl = data.upload_url;
     jobId     = data.job_id;
 
-    document.getElementById('fmt-label').textContent = suffix.slice(1).toUpperCase();
     document.getElementById('step1').classList.add('hidden');
     document.getElementById('step2').classList.remove('hidden');
-    const isRec = currentMode === 'rec';
-    document.getElementById('drop-zone').classList.toggle('hidden', isRec);
-    document.getElementById('rec-panel').classList.toggle('hidden', !isRec);
-    document.getElementById('step2-title-file').classList.toggle('hidden', isRec);
-    document.getElementById('step2-title-rec').classList.toggle('hidden', !isRec);
-    if (isRec) recInitMeter();
+    recInitMeter();
   } catch (e) {
     showErr(errEl, e.message);
   } finally {
@@ -832,38 +644,9 @@ async function prepareUpload() {
   }
 }
 
-// ── Sélection fichier ─────────────────────────────────────────────────────────
-function onFileSelected(input) {
-  if (!input.files.length) return;
-  const file = input.files[0];
-  document.getElementById('dz-text').textContent = file.name;
-  document.getElementById('dz-hint').textContent =
-    (file.size / 1024 / 1024).toFixed(1) + ' MB';
-  document.getElementById('btn-upload').disabled = false;
-}
-
-function onDragOver(e) {
-  e.preventDefault();
-  document.getElementById('drop-zone').classList.add('dragover');
-}
-function onDragLeave() {
-  document.getElementById('drop-zone').classList.remove('dragover');
-}
-function onDrop(e) {
-  e.preventDefault();
-  document.getElementById('drop-zone').classList.remove('dragover');
-  const dt = e.dataTransfer;
-  if (dt.files.length) {
-    document.getElementById('file-real').files = dt.files;
-    onFileSelected(document.getElementById('file-real'));
-  }
-}
-
 // ── Upload → GCS ─────────────────────────────────────────────────────────────
 function startUpload() {
-  const file = currentMode === 'rec'
-    ? recordedBlob
-    : document.getElementById('file-real').files[0];
+  const file = recordedBlob;
   if (!file) return;
 
   const alertEl   = document.getElementById('alert2');
@@ -909,12 +692,12 @@ function startUpload() {
       } catch (e) {
         showAlert(alertEl, 'err', 'Upload OK, mais erreur au lancement : ' + e.message);
         btn.disabled = false;
-        btn.textContent = 'Uploader le fichier ↑';
+        btn.textContent = 'Envoyer pour transcription →';
       }
     } else {
       showAlert(alertEl, 'err', 'Erreur GCS HTTP ' + xhr.status + '. Réessaie.');
       btn.disabled = false;
-      btn.textContent = 'Uploader le fichier ↑';
+      btn.textContent = 'Envoyer pour transcription →';
     }
   };
 
@@ -923,7 +706,7 @@ function startUpload() {
       'Erreur réseau lors de l\\'upload. ' +
       'Vérifie que la configuration CORS du bucket GCS est correcte.');
     btn.disabled = false;
-    btn.textContent = 'Uploader le fichier ↑';
+    btn.textContent = 'Envoyer pour transcription →';
   };
 
   xhr.open('PUT', uploadUrl);
@@ -932,8 +715,8 @@ function startUpload() {
 
 // ── Reset ────────────────────────────────────────────────────────────────────
 function resetToStep1() {
-  uploadUrl = null;
-  jobId     = null;
+  uploadUrl    = null;
+  jobId        = null;
   recordedBlob = null;
   document.getElementById('step2').classList.add('hidden');
   document.getElementById('step3').classList.add('hidden');
@@ -942,11 +725,8 @@ function resetToStep1() {
   document.getElementById('alert2').classList.add('hidden');
   document.getElementById('progress-wrap').classList.add('hidden');
   document.getElementById('prog-fill').style.width = '0%';
-  document.getElementById('file-real').value = '';
   document.getElementById('btn-upload').disabled = true;
-  document.getElementById('btn-upload').textContent = 'Uploader le fichier ↑';
-  document.getElementById('dz-text').textContent = 'Clique ou dépose ton fichier ici';
-  document.getElementById('dz-hint').textContent = 'WAV · MP3 · FLAC';
+  document.getElementById('btn-upload').textContent = 'Envoyer pour transcription →';
   recCleanup();
 }
 
