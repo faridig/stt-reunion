@@ -255,38 +255,6 @@ body {
   letter-spacing: -0.01em;
   margin-bottom: 8px;
 }
-.card-subtitle {
-  font-size: 13px;
-  color: rgba(255,255,255,0.65);
-  line-height: 1.5;
-  margin-bottom: 28px;
-}
-
-/* ── Info box ── */
-.info-box {
-  background: rgba(231,35,119,0.18);
-  border: 1.5px solid rgba(231,35,119,0.4);
-  border-radius: 12px;
-  padding: 12px 16px;
-  font-size: 12px;
-  color: rgba(255,255,255,0.8);
-  line-height: 1.7;
-  margin-bottom: 24px;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.info-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: rgba(255,255,255,0.08);
-  border-radius: 20px;
-  padding: 3px 10px;
-  font-weight: 600;
-  font-size: 11px;
-}
-
 /* ── Labels & Inputs ── */
 label {
   display: block;
@@ -300,8 +268,7 @@ label {
 }
 label:first-of-type { margin-top: 0; }
 
-input[type=email],
-select {
+input[type=email] {
   width: 100%;
   padding: 12px 14px;
   font-family: 'Cocogoose Pro', sans-serif;
@@ -313,16 +280,12 @@ select {
   color: var(--white);
   outline: none;
   transition: border-color 0.2s, background 0.2s;
-  appearance: none;
-  -webkit-appearance: none;
 }
 input[type=email]::placeholder { color: rgba(255,255,255,0.25); }
-input[type=email]:focus,
-select:focus {
+input[type=email]:focus {
   border-color: var(--pink);
   background: rgba(231,35,119,0.1);
 }
-select option { background: #2a2a2a; color: #fff; }
 
 /* ── Boutons ── */
 .btn {
@@ -372,66 +335,6 @@ select option { background: #2a2a2a; color: #fff; }
   background: rgba(255,255,255,0.13);
   color: var(--white);
 }
-
-/* ── Cartouche step badge ── */
-.step-cartouche {
-  display: inline-block;
-  background: var(--pink);
-  color: var(--white);
-  font-weight: 700;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 3px 12px;
-  border-radius: 8px;
-  transform: rotate(-4deg);
-  border: 2px solid rgba(0,0,0,0.2);
-  margin-bottom: 14px;
-  box-shadow: 2px 3px 0px rgba(0,0,0,0.25);
-}
-
-.step-title {
-  font-size: 14px;
-  color: rgba(255,255,255,0.75);
-  margin-bottom: 18px;
-  line-height: 1.4;
-}
-.step-title strong { color: var(--white); font-weight: 600; }
-
-/* ── Drop zone ── */
-.drop-zone {
-  border: 2px dashed rgba(231,35,119,0.5);
-  border-radius: 14px;
-  padding: 32px 20px;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-bottom: 16px;
-  background: rgba(231,35,119,0.06);
-}
-.drop-zone:hover,
-.drop-zone.dragover {
-  border-color: var(--pink);
-  background: rgba(231,35,119,0.14);
-}
-.drop-zone .dz-icon {
-  font-size: 2rem;
-  margin-bottom: 8px;
-  display: block;
-}
-.drop-zone .dz-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255,255,255,0.8);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.drop-zone .dz-hint {
-  font-size: 11px;
-  color: rgba(255,255,255,0.35);
-  margin-top: 5px;
-}
-#file-real { display: none; }
 
 /* ── Progress ── */
 .progress-wrap { margin-top: 14px; }
@@ -524,6 +427,90 @@ select option { background: #2a2a2a; color: #fff; }
 }
 
 .hidden { display: none !important; }
+
+/* ── Panneau enregistreur ── */
+.rec-panel {
+  border: 2px dashed rgba(231,35,119,0.45);
+  border-radius: 14px;
+  padding: 28px 20px 22px;
+  text-align: center;
+  margin-bottom: 16px;
+  background: rgba(231,35,119,0.06);
+}
+.rec-timer {
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 44px;
+  color: var(--white);
+  letter-spacing: 0.05em;
+  line-height: 1;
+  margin-bottom: 4px;
+  transition: color 0.3s;
+}
+.rec-timer.live { color: var(--pink); }
+.rec-timer.warn { color: var(--yellow); }
+.rec-limit {
+  font-size: 10px;
+  color: rgba(255,255,255,0.28);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 14px;
+}
+.rec-meter {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 28px;
+  margin-bottom: 18px;
+}
+.rec-bar {
+  width: 5px;
+  border-radius: 3px;
+  min-height: 3px;
+  background: rgba(231,35,119,0.3);
+  transition: height 0.07s, background 0.07s;
+}
+.rec-controls {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.btn-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 18px;
+  border: none;
+  border-radius: 10px;
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 0.15s, opacity 0.15s;
+}
+.btn-rec-start { background: var(--pink); color: var(--white); }
+.btn-rec-pause { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.65); border: 1.5px solid rgba(255,255,255,0.14); }
+.btn-rec-stop  { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.65); border: 1.5px solid rgba(255,255,255,0.14); }
+.btn-rec:not(:disabled):hover { transform: translateY(-1px); opacity: 0.9; }
+.btn-rec:disabled { opacity: 0.3; cursor: not-allowed; }
+.rec-preview { margin-top: 18px; }
+.rec-preview-label {
+  font-size: 10px;
+  color: rgba(255,255,255,0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+}
+.rec-preview audio { width: 100%; border-radius: 8px; }
+.rec-size {
+  font-size: 10px;
+  color: rgba(255,255,255,0.3);
+  margin-top: 6px;
+  font-family: monospace;
+}
 </style>
 </head>
 <body>
@@ -545,31 +532,12 @@ select option { background: #2a2a2a; color: #fff; }
   <!-- ── Étape 1 : formulaire ── -->
   <div id="step1">
     <div class="card-title">Transcription</div>
-    <p class="card-subtitle">Dépose ton enregistrement et reçois la transcription par email en 15-30 min.</p>
-
-    <div class="info-box">
-      <span class="info-pill">🎵 MP3 · WAV · FLAC</span>
-      <span class="info-pill">⏱ 15-30 min</span>
-      <span class="info-pill">📧 Résultat .md</span>
-    </div>
+    <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:24px;margin-top:8px;">
+      Bienvenue ! Tes réunions, enfin en texte — sans galère. Saisis ton email, tu enregistres juste après et reçois la transcription dans ta boîte mail.
+    </p>
 
     <label for="email">Adresse email</label>
     <input type="email" id="email" placeholder="prenom.nom@nxtfood.fr" />
-
-    <label for="fmt">Format du fichier</label>
-    <select id="fmt">
-      <option value=".mp3">MP3</option>
-      <option value=".wav">WAV</option>
-      <option value=".flac">FLAC</option>
-    </select>
-
-    <label for="model">Modèle Whisper</label>
-    <select id="model">
-      <option value="large-v3">large-v3 — meilleure qualité (recommandé)</option>
-      <option value="large-v2">large-v2</option>
-      <option value="medium">medium — compromis</option>
-      <option value="small">small — rapide</option>
-    </select>
 
     <button class="btn btn-primary" id="btn-prepare" onclick="prepareUpload()">
       Continuer →
@@ -577,21 +545,24 @@ select option { background: #2a2a2a; color: #fff; }
     <div id="err1" class="alert alert-err hidden"></div>
   </div>
 
-  <!-- ── Étape 2 : upload ── -->
+  <!-- ── Étape 2 : enregistrement ── -->
   <div id="step2" class="hidden">
-    <div class="step-cartouche">Étape 2</div>
-    <p class="step-title">
-      Sélectionne ton fichier <strong id="fmt-label"></strong> puis uploade-le.
-    </p>
 
-    <div class="drop-zone" id="drop-zone"
-         onclick="document.getElementById('file-real').click()"
-         ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)">
-      <span class="dz-icon">📂</span>
-      <div class="dz-label" id="dz-text">Clique ou dépose ton fichier ici</div>
-      <div class="dz-hint" id="dz-hint">WAV · MP3 · FLAC</div>
+    <div id="rec-panel" class="rec-panel">
+      <div class="rec-timer" id="rec-timer">00:00</div>
+      <div class="rec-limit">Max 90 min &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
+      <div class="rec-meter" id="rec-meter"></div>
+      <div class="rec-controls">
+        <button class="btn-rec btn-rec-start" id="btn-rec-start" onclick="recStart()">▶ Démarrer</button>
+        <button class="btn-rec btn-rec-pause" id="btn-rec-pause" onclick="recPause()" disabled>⏸ Pause</button>
+        <button class="btn-rec btn-rec-stop"  id="btn-rec-stop"  onclick="recStop()"  disabled>⏹ Arrêter</button>
+      </div>
+      <div class="rec-preview hidden" id="rec-preview">
+        <div class="rec-preview-label">Aperçu avant upload</div>
+        <audio id="rec-audio" controls></audio>
+        <div class="rec-size" id="rec-size"></div>
+      </div>
     </div>
-    <input type="file" id="file-real" onchange="onFileSelected(this)" />
 
     <div class="progress-wrap hidden" id="progress-wrap">
       <div class="progress-track">
@@ -602,7 +573,7 @@ select option { background: #2a2a2a; color: #fff; }
     <div id="alert2" class="hidden"></div>
 
     <button class="btn btn-primary" id="btn-upload" onclick="startUpload()" disabled>
-      Uploader le fichier ↑
+      Envoyer pour transcription →
     </button>
     <button class="btn btn-secondary" onclick="resetToStep1()">← Retour</button>
   </div>
@@ -632,12 +603,13 @@ select option { background: #2a2a2a; color: #fff; }
 <script>
 let uploadUrl = null;
 let jobId = null;
+let recordedBlob = null;
 
 // ── Étape 1 → 2 ──────────────────────────────────────────────────────────────
 async function prepareUpload() {
-  const email = document.getElementById('email').value.trim();
-  const suffix = document.getElementById('fmt').value;
-  const model  = document.getElementById('model').value;
+  const email  = document.getElementById('email').value.trim();
+  const suffix = '.wav';
+  const model  = 'large-v3';
   const errEl  = document.getElementById('err1');
 
   if (!email) { showErr(errEl, 'Saisis ton adresse email.'); return; }
@@ -664,9 +636,9 @@ async function prepareUpload() {
     uploadUrl = data.upload_url;
     jobId     = data.job_id;
 
-    document.getElementById('fmt-label').textContent = suffix.slice(1).toUpperCase();
     document.getElementById('step1').classList.add('hidden');
     document.getElementById('step2').classList.remove('hidden');
+    recInitMeter();
   } catch (e) {
     showErr(errEl, e.message);
   } finally {
@@ -675,37 +647,9 @@ async function prepareUpload() {
   }
 }
 
-// ── Sélection fichier ─────────────────────────────────────────────────────────
-function onFileSelected(input) {
-  if (!input.files.length) return;
-  const file = input.files[0];
-  document.getElementById('dz-text').textContent = file.name;
-  document.getElementById('dz-hint').textContent =
-    (file.size / 1024 / 1024).toFixed(1) + ' MB';
-  document.getElementById('btn-upload').disabled = false;
-}
-
-function onDragOver(e) {
-  e.preventDefault();
-  document.getElementById('drop-zone').classList.add('dragover');
-}
-function onDragLeave() {
-  document.getElementById('drop-zone').classList.remove('dragover');
-}
-function onDrop(e) {
-  e.preventDefault();
-  document.getElementById('drop-zone').classList.remove('dragover');
-  const dt = e.dataTransfer;
-  if (dt.files.length) {
-    document.getElementById('file-real').files = dt.files;
-    onFileSelected(document.getElementById('file-real'));
-  }
-}
-
 // ── Upload → GCS ─────────────────────────────────────────────────────────────
 function startUpload() {
-  const input = document.getElementById('file-real');
-  const file  = input.files[0];
+  const file = recordedBlob;
   if (!file) return;
 
   const alertEl   = document.getElementById('alert2');
@@ -751,12 +695,12 @@ function startUpload() {
       } catch (e) {
         showAlert(alertEl, 'err', 'Upload OK, mais erreur au lancement : ' + e.message);
         btn.disabled = false;
-        btn.textContent = 'Uploader le fichier ↑';
+        btn.textContent = 'Envoyer pour transcription →';
       }
     } else {
       showAlert(alertEl, 'err', 'Erreur GCS HTTP ' + xhr.status + '. Réessaie.');
       btn.disabled = false;
-      btn.textContent = 'Uploader le fichier ↑';
+      btn.textContent = 'Envoyer pour transcription →';
     }
   };
 
@@ -765,7 +709,7 @@ function startUpload() {
       'Erreur réseau lors de l\\'upload. ' +
       'Vérifie que la configuration CORS du bucket GCS est correcte.');
     btn.disabled = false;
-    btn.textContent = 'Uploader le fichier ↑';
+    btn.textContent = 'Envoyer pour transcription →';
   };
 
   xhr.open('PUT', uploadUrl);
@@ -774,8 +718,9 @@ function startUpload() {
 
 // ── Reset ────────────────────────────────────────────────────────────────────
 function resetToStep1() {
-  uploadUrl = null;
-  jobId     = null;
+  uploadUrl    = null;
+  jobId        = null;
+  recordedBlob = null;
   document.getElementById('step2').classList.add('hidden');
   document.getElementById('step3').classList.add('hidden');
   document.getElementById('step1').classList.remove('hidden');
@@ -783,11 +728,9 @@ function resetToStep1() {
   document.getElementById('alert2').classList.add('hidden');
   document.getElementById('progress-wrap').classList.add('hidden');
   document.getElementById('prog-fill').style.width = '0%';
-  document.getElementById('file-real').value = '';
   document.getElementById('btn-upload').disabled = true;
-  document.getElementById('btn-upload').textContent = 'Uploader le fichier ↑';
-  document.getElementById('dz-text').textContent = 'Clique ou dépose ton fichier ici';
-  document.getElementById('dz-hint').textContent = 'WAV · MP3 · FLAC';
+  document.getElementById('btn-upload').textContent = 'Envoyer pour transcription →';
+  recCleanup();
 }
 
 // ── Utilitaires ──────────────────────────────────────────────────────────────
@@ -799,6 +742,287 @@ function showAlert(el, type, msg) {
   el.className = 'alert alert-' + type;
   el.textContent = msg;
   el.classList.remove('hidden');
+}
+
+// ── Enregistreur WAV (AudioWorklet PCM 16-bit 16 kHz mono) ───────────────────
+// Le Worklet reçoit le taux natif (44100/48000) via le global sampleRate
+// et rééchantillonne vers targetRate (16000) par interpolation linéaire.
+const WORKLET_SRC = `
+class PcmCapture extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    this._targetRate = (options.processorOptions || {}).targetRate || 16000;
+    this._phase = 0; // continuité de phase entre quantum
+  }
+  process(inputs) {
+    const ch = inputs[0]?.[0];
+    if (!ch || !ch.length) return true;
+    const ratio  = sampleRate / this._targetRate;
+    const maxOut = Math.ceil(ch.length / ratio) + 1;
+    const out    = new Int16Array(maxOut);
+    let n = 0;
+    while (this._phase < ch.length) {
+      const lo   = Math.floor(this._phase);
+      const hi   = Math.min(lo + 1, ch.length - 1);
+      const frac = this._phase - lo;
+      const val  = ch[lo] * (1 - frac) + ch[hi] * frac;
+      out[n++]   = Math.max(-32768, Math.min(32767, val * 32767 | 0));
+      this._phase += ratio;
+    }
+    this._phase -= ch.length; // garde la phase fractionnaire pour le prochain quantum
+    if (n > 0) {
+      const slice = out.slice(0, n);
+      this.port.postMessage(slice.buffer, [slice.buffer]);
+    }
+    return true;
+  }
+}
+registerProcessor('pcm-capture', PcmCapture);
+`;
+
+const REC_SAMPLE_RATE = 16000;
+const MAX_REC_SEC     = 90 * 60;
+const BAR_COUNT       = 14;
+
+let recState    = 'idle'; // idle | recording | paused | done
+let audioCtx    = null;
+let mediaStream = null;
+let workletNode = null;
+let analyserNode = null;
+let recSeconds  = 0;
+let recTimerInterval = null;
+let meterRafId  = null;
+// OPFS — écriture progressive sur disque local (zéro RAM accumulée)
+let opfsFileHandle = null;
+let opfsWritable   = null;
+let opfsByteCount  = 0;
+// Buffer temporaire 1s → flush OPFS
+const FLUSH_THRESHOLD = 16000; // samples
+let pendingChunks  = [];
+let pendingSamples = 0;
+
+function recInitMeter() {
+  const m = document.getElementById('rec-meter');
+  m.innerHTML = '';
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const b = document.createElement('div');
+    b.className = 'rec-bar';
+    b.style.height = '3px';
+    m.appendChild(b);
+  }
+}
+
+async function recStart() {
+  const alertEl = document.getElementById('alert2');
+  alertEl.classList.add('hidden');
+  try {
+    if (recState === 'idle') {
+      if (!navigator.storage?.getDirectory) {
+        showAlert(alertEl, 'err', 'OPFS non supporté. Utilise Chrome 86+ ou Edge 86+.');
+        return;
+      }
+      // Micro
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+      });
+      // OPFS — fichier PCM temporaire sur disque local
+      const root = await navigator.storage.getDirectory();
+      opfsFileHandle = await root.getFileHandle('stt-rec.pcm', { create: true });
+      opfsWritable   = await opfsFileHandle.createWritable();
+      opfsByteCount  = 0;
+      pendingChunks  = [];
+      pendingSamples = 0;
+      // AudioContext au taux natif du device (44100/48000) — pas de conflit Chrome
+      // Le Worklet rééchantillonne vers REC_SAMPLE_RATE (16000 Hz) en interne
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const wBlob = new Blob([WORKLET_SRC], { type: 'application/javascript' });
+      const wUrl  = URL.createObjectURL(wBlob);
+      await audioCtx.audioWorklet.addModule(wUrl);
+      URL.revokeObjectURL(wUrl);
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      workletNode  = new AudioWorkletNode(audioCtx, 'pcm-capture', {
+        processorOptions: { targetRate: REC_SAMPLE_RATE }
+      });
+      workletNode.port.onmessage = (e) => {
+        if (recState !== 'recording') return;
+        pendingChunks.push(new Int16Array(e.data));
+        pendingSamples += e.data.byteLength / 2;
+        if (pendingSamples >= FLUSH_THRESHOLD) recFlushToOpfs();
+      };
+      analyserNode = audioCtx.createAnalyser();
+      analyserNode.fftSize = 256;
+      source.connect(analyserNode);
+      source.connect(workletNode);
+      recSeconds = 0;
+      recInitMeter();
+    }
+    recState = 'recording';
+    recTimerInterval = setInterval(() => {
+      recSeconds++;
+      recUpdateTimer();
+      if (recSeconds >= MAX_REC_SEC) recStop();
+    }, 1000);
+    recMeterLoop();
+    document.getElementById('btn-rec-start').disabled = true;
+    document.getElementById('btn-rec-pause').disabled = false;
+    document.getElementById('btn-rec-stop').disabled  = false;
+    document.getElementById('rec-timer').classList.add('live');
+    document.getElementById('rec-timer').classList.remove('warn');
+  } catch(err) {
+    showAlert(alertEl, 'err', 'Erreur démarrage enregistrement : ' + err.message);
+    recCleanup();
+  }
+}
+
+function recPause() {
+  if (recState !== 'recording') return;
+  recState = 'paused';
+  clearInterval(recTimerInterval);
+  cancelAnimationFrame(meterRafId);
+  recResetBars();
+  const btnStart = document.getElementById('btn-rec-start');
+  btnStart.disabled = false;
+  btnStart.textContent = '▶ Reprendre';
+}
+
+async function recStop() {
+  if (recState === 'idle') return;
+  const wasRecording = recState !== 'done';
+  recState = 'done';
+  clearInterval(recTimerInterval);
+  cancelAnimationFrame(meterRafId);
+  recResetBars();
+  if (workletNode)  { workletNode.disconnect();                     workletNode = null; }
+  if (mediaStream)  { mediaStream.getTracks().forEach(t=>t.stop()); mediaStream = null; }
+  if (audioCtx)     { await audioCtx.close();                       audioCtx = null; }
+  if (!wasRecording || !opfsFileHandle) return;
+
+  // Flush le buffer restant puis ferme le stream OPFS
+  await recFlushToOpfs();
+  await opfsWritable.close();
+  opfsWritable = null;
+
+  // Lit le fichier PCM brut depuis OPFS
+  const opfsFile = await opfsFileHandle.getFile();
+  const pcmBuffer = await opfsFile.arrayBuffer();
+  if (!pcmBuffer.byteLength) return;
+
+  // Construit le Blob WAV en préfixant l'en-tête RIFF (zéro copie des données)
+  recordedBlob = recBuildWavFromBuffer(pcmBuffer, REC_SAMPLE_RATE);
+  const sizeMB = (recordedBlob.size / 1024 / 1024).toFixed(1);
+  const audioEl = document.getElementById('rec-audio');
+  audioEl.src = URL.createObjectURL(recordedBlob);
+  document.getElementById('rec-size').textContent = sizeMB + ' MB — WAV PCM 16-bit 16 kHz mono';
+  document.getElementById('rec-preview').classList.remove('hidden');
+  document.getElementById('btn-upload').disabled = false;
+  document.getElementById('btn-rec-start').disabled = true;
+  document.getElementById('btn-rec-pause').disabled = true;
+  document.getElementById('btn-rec-stop').disabled  = true;
+  document.getElementById('rec-timer').classList.remove('live', 'warn');
+}
+
+function recCleanup() {
+  recState = 'idle';
+  pendingChunks  = [];
+  pendingSamples = 0;
+  opfsByteCount  = 0;
+  recSeconds = 0;
+  clearInterval(recTimerInterval);
+  cancelAnimationFrame(meterRafId);
+  if (workletNode)  { workletNode.disconnect();                     workletNode = null; }
+  if (mediaStream)  { mediaStream.getTracks().forEach(t=>t.stop()); mediaStream = null; }
+  if (audioCtx)     { audioCtx.close();                             audioCtx = null; }
+  if (opfsWritable) { opfsWritable.abort().catch(()=>{}); opfsWritable = null; }
+  recDeleteOpfsFile();
+  opfsFileHandle = null;
+  const timerEl = document.getElementById('rec-timer');
+  if (timerEl) {
+    timerEl.textContent = '00:00';
+    timerEl.classList.remove('live', 'warn');
+  }
+  const previewEl = document.getElementById('rec-preview');
+  if (previewEl) previewEl.classList.add('hidden');
+  const btnStart = document.getElementById('btn-rec-start');
+  if (btnStart) { btnStart.disabled = false; btnStart.textContent = '▶ Démarrer'; }
+  const btnPause = document.getElementById('btn-rec-pause');
+  if (btnPause) btnPause.disabled = true;
+  const btnStop = document.getElementById('btn-rec-stop');
+  if (btnStop)  btnStop.disabled = true;
+}
+
+function recUpdateTimer() {
+  const h = Math.floor(recSeconds / 3600);
+  const m = Math.floor((recSeconds % 3600) / 60);
+  const s = recSeconds % 60;
+  const pad = n => String(n).padStart(2, '0');
+  document.getElementById('rec-timer').textContent =
+    h > 0 ? pad(h)+':'+pad(m)+':'+pad(s) : pad(m)+':'+pad(s);
+  const timerEl = document.getElementById('rec-timer');
+  if (recSeconds >= MAX_REC_SEC - 300) {
+    timerEl.classList.remove('live');
+    timerEl.classList.add('warn');
+  }
+  const diskEl = document.getElementById('rec-disk');
+  if (diskEl) diskEl.textContent = (opfsByteCount / 1024 / 1024).toFixed(1) + ' MB sur disque';
+}
+
+function recMeterLoop() {
+  if (!analyserNode || recState !== 'recording') return;
+  const data = new Uint8Array(analyserNode.frequencyBinCount);
+  analyserNode.getByteFrequencyData(data);
+  const bars = document.getElementById('rec-meter').children;
+  const step = Math.floor(data.length / BAR_COUNT);
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const v = data[i * step] / 255;
+    bars[i].style.height = Math.max(3, v * 28) + 'px';
+    bars[i].style.background = v > 0.7
+      ? 'var(--pink)'
+      : v > 0.35
+        ? 'rgba(231,35,119,0.65)'
+        : 'rgba(231,35,119,0.3)';
+  }
+  meterRafId = requestAnimationFrame(recMeterLoop);
+}
+
+function recResetBars() {
+  const bars = document.getElementById('rec-meter').children;
+  for (const b of bars) { b.style.height = '3px'; b.style.background = 'rgba(231,35,119,0.3)'; }
+}
+
+// Flush le buffer pending vers OPFS (appelé toutes les ~1s et à l'arrêt)
+async function recFlushToOpfs() {
+  if (!pendingChunks.length || !opfsWritable) return;
+  const toFlush = pendingChunks.splice(0);
+  pendingSamples = 0;
+  const total  = toFlush.reduce((acc, c) => acc + c.length, 0);
+  const merged = new Int16Array(total);
+  let off = 0;
+  for (const c of toFlush) { merged.set(c, off); off += c.length; }
+  await opfsWritable.write(merged.buffer);
+  opfsByteCount += merged.buffer.byteLength;
+}
+
+// Supprime le fichier PCM temporaire depuis OPFS
+async function recDeleteOpfsFile() {
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry('stt-rec.pcm');
+  } catch(e) {}
+}
+
+// Construit un Blob WAV depuis un ArrayBuffer PCM brut (zéro copie des données)
+function recBuildWavFromBuffer(pcmBuffer, sampleRate) {
+  const dataBytes = pcmBuffer.byteLength;
+  const header    = new ArrayBuffer(44);
+  const v = new DataView(header);
+  const w = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off+i, s.charCodeAt(i)); };
+  w(0,  'RIFF'); v.setUint32(4, 36 + dataBytes, true);
+  w(8,  'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, dataBytes, true);
+  return new Blob([header, pcmBuffer], { type: 'audio/wav' });
 }
 </script>
 </body>
