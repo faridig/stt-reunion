@@ -1011,60 +1011,62 @@ function recInitMeter() {
 }
 
 async function recStart() {
-  if (recState === 'idle') {
-    if (!navigator.storage?.getDirectory) {
-      showAlert(document.getElementById('alert2'), 'err',
-        'OPFS non supporté par ce navigateur. Utilise Chrome 86+ ou Edge 86+.');
-      return;
-    }
-    try {
+  const alertEl = document.getElementById('alert2');
+  alertEl.classList.add('hidden');
+  try {
+    if (recState === 'idle') {
+      if (!navigator.storage?.getDirectory) {
+        showAlert(alertEl, 'err', 'OPFS non supporté. Utilise Chrome 86+ ou Edge 86+.');
+        return;
+      }
+      // Micro
       mediaStream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
       });
-    } catch(e) {
-      showAlert(document.getElementById('alert2'), 'err', 'Microphone inaccessible : ' + e.message);
-      return;
+      // OPFS — fichier PCM temporaire sur disque local
+      const root = await navigator.storage.getDirectory();
+      opfsFileHandle = await root.getFileHandle('stt-rec.pcm', { create: true });
+      opfsWritable   = await opfsFileHandle.createWritable();
+      opfsByteCount  = 0;
+      pendingChunks  = [];
+      pendingSamples = 0;
+      // AudioWorklet PCM 16-bit 16 kHz mono
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: REC_SAMPLE_RATE });
+      const wBlob = new Blob([WORKLET_SRC], { type: 'application/javascript' });
+      const wUrl  = URL.createObjectURL(wBlob);
+      await audioCtx.audioWorklet.addModule(wUrl);
+      URL.revokeObjectURL(wUrl);
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      workletNode  = new AudioWorkletNode(audioCtx, 'pcm-capture');
+      workletNode.port.onmessage = (e) => {
+        if (recState !== 'recording') return;
+        pendingChunks.push(new Int16Array(e.data));
+        pendingSamples += e.data.byteLength / 2;
+        if (pendingSamples >= FLUSH_THRESHOLD) recFlushToOpfs();
+      };
+      analyserNode = audioCtx.createAnalyser();
+      analyserNode.fftSize = 256;
+      source.connect(analyserNode);
+      source.connect(workletNode);
+      recSeconds = 0;
+      recInitMeter();
     }
-    // Initialise le fichier PCM dans OPFS
-    const root = await navigator.storage.getDirectory();
-    opfsFileHandle = await root.getFileHandle('stt-rec.pcm', { create: true });
-    opfsWritable   = await opfsFileHandle.createWritable();
-    opfsByteCount  = 0;
-    pendingChunks  = [];
-    pendingSamples = 0;
-
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: REC_SAMPLE_RATE });
-    const wBlob = new Blob([WORKLET_SRC], { type: 'application/javascript' });
-    const wUrl  = URL.createObjectURL(wBlob);
-    await audioCtx.audioWorklet.addModule(wUrl);
-    URL.revokeObjectURL(wUrl);
-    const source = audioCtx.createMediaStreamSource(mediaStream);
-    workletNode  = new AudioWorkletNode(audioCtx, 'pcm-capture');
-    workletNode.port.onmessage = (e) => {
-      if (recState !== 'recording') return;
-      pendingChunks.push(new Int16Array(e.data));
-      pendingSamples += e.data.byteLength / 2;
-      if (pendingSamples >= FLUSH_THRESHOLD) recFlushToOpfs();
-    };
-    analyserNode = audioCtx.createAnalyser();
-    analyserNode.fftSize = 256;
-    source.connect(analyserNode);
-    source.connect(workletNode);
-    recSeconds = 0;
-    recInitMeter();
+    recState = 'recording';
+    recTimerInterval = setInterval(() => {
+      recSeconds++;
+      recUpdateTimer();
+      if (recSeconds >= MAX_REC_SEC) recStop();
+    }, 1000);
+    recMeterLoop();
+    document.getElementById('btn-rec-start').disabled = true;
+    document.getElementById('btn-rec-pause').disabled = false;
+    document.getElementById('btn-rec-stop').disabled  = false;
+    document.getElementById('rec-timer').classList.add('live');
+    document.getElementById('rec-timer').classList.remove('warn');
+  } catch(err) {
+    showAlert(alertEl, 'err', 'Erreur démarrage enregistrement : ' + err.message);
+    recCleanup();
   }
-  recState = 'recording';
-  recTimerInterval = setInterval(() => {
-    recSeconds++;
-    recUpdateTimer();
-    if (recSeconds >= MAX_REC_SEC) recStop();
-  }, 1000);
-  recMeterLoop();
-  document.getElementById('btn-rec-start').disabled = true;
-  document.getElementById('btn-rec-pause').disabled = false;
-  document.getElementById('btn-rec-stop').disabled  = false;
-  document.getElementById('rec-timer').classList.add('live');
-  document.getElementById('rec-timer').classList.remove('warn');
 }
 
 function recPause() {
