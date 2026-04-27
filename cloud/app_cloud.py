@@ -962,15 +962,34 @@ function showAlert(el, type, msg) {
 }
 
 // ── Enregistreur WAV (AudioWorklet PCM 16-bit 16 kHz mono) ───────────────────
+// Le Worklet reçoit le taux natif (44100/48000) via le global sampleRate
+// et rééchantillonne vers targetRate (16000) par interpolation linéaire.
 const WORKLET_SRC = `
 class PcmCapture extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    this._targetRate = (options.processorOptions || {}).targetRate || 16000;
+    this._phase = 0; // continuité de phase entre quantum
+  }
   process(inputs) {
     const ch = inputs[0]?.[0];
-    if (ch && ch.length) {
-      const buf = new Int16Array(ch.length);
-      for (let i = 0; i < ch.length; i++)
-        buf[i] = Math.max(-32768, Math.min(32767, ch[i] * 32767 | 0));
-      this.port.postMessage(buf.buffer, [buf.buffer]);
+    if (!ch || !ch.length) return true;
+    const ratio  = sampleRate / this._targetRate;
+    const maxOut = Math.ceil(ch.length / ratio) + 1;
+    const out    = new Int16Array(maxOut);
+    let n = 0;
+    while (this._phase < ch.length) {
+      const lo   = Math.floor(this._phase);
+      const hi   = Math.min(lo + 1, ch.length - 1);
+      const frac = this._phase - lo;
+      const val  = ch[lo] * (1 - frac) + ch[hi] * frac;
+      out[n++]   = Math.max(-32768, Math.min(32767, val * 32767 | 0));
+      this._phase += ratio;
+    }
+    this._phase -= ch.length; // garde la phase fractionnaire pour le prochain quantum
+    if (n > 0) {
+      const slice = out.slice(0, n);
+      this.port.postMessage(slice.buffer, [slice.buffer]);
     }
     return true;
   }
@@ -1030,14 +1049,17 @@ async function recStart() {
       opfsByteCount  = 0;
       pendingChunks  = [];
       pendingSamples = 0;
-      // AudioWorklet PCM 16-bit 16 kHz mono
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: REC_SAMPLE_RATE });
+      // AudioContext au taux natif du device (44100/48000) — pas de conflit Chrome
+      // Le Worklet rééchantillonne vers REC_SAMPLE_RATE (16000 Hz) en interne
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const wBlob = new Blob([WORKLET_SRC], { type: 'application/javascript' });
       const wUrl  = URL.createObjectURL(wBlob);
       await audioCtx.audioWorklet.addModule(wUrl);
       URL.revokeObjectURL(wUrl);
       const source = audioCtx.createMediaStreamSource(mediaStream);
-      workletNode  = new AudioWorkletNode(audioCtx, 'pcm-capture');
+      workletNode  = new AudioWorkletNode(audioCtx, 'pcm-capture', {
+        processorOptions: { targetRate: REC_SAMPLE_RATE }
+      });
       workletNode.port.onmessage = (e) => {
         if (recState !== 'recording') return;
         pendingChunks.push(new Int16Array(e.data));
