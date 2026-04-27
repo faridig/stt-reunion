@@ -503,9 +503,40 @@ input[type=email]:focus {
   letter-spacing: 0.06em;
   margin-bottom: 6px;
 }
-.rec-preview audio { width: 100%; border-radius: 8px; }
-audio::-webkit-media-controls-volume-slider,
-audio::-webkit-media-controls-mute-button { display: none !important; }
+.audio-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.audio-play-btn {
+  flex-shrink: 0;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--pink);
+  color: var(--white);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.15s;
+}
+.audio-play-btn:hover { transform: scale(1.08); }
+.audio-progress-wrap { flex: 1; cursor: pointer; padding: 6px 0; }
+.audio-progress-track {
+  background: rgba(255,255,255,0.12);
+  border-radius: 4px; height: 4px; position: relative;
+}
+.audio-progress-fill {
+  background: var(--pink); border-radius: 4px; height: 100%; width: 0%;
+  pointer-events: none;
+}
+.audio-time {
+  font-size: 10px; color: rgba(255,255,255,0.4);
+  font-family: monospace; flex-shrink: 0; min-width: 36px; text-align: right;
+}
 .rec-size {
   font-size: 10px;
   color: rgba(255,255,255,0.3);
@@ -555,7 +586,16 @@ audio::-webkit-media-controls-mute-button { display: none !important; }
       </div>
       <div class="rec-preview hidden" id="rec-preview">
         <div class="rec-preview-label">Aperçu avant envoi</div>
-        <audio id="rec-audio" controls controlsList="novolume nofullscreen nodownload"></audio>
+        <audio id="rec-audio"></audio>
+        <div class="audio-player">
+          <button class="audio-play-btn" id="audio-play-btn" onclick="audioToggle()">▶</button>
+          <div class="audio-progress-wrap" id="audio-progress-wrap">
+            <div class="audio-progress-track">
+              <div class="audio-progress-fill" id="audio-progress-fill"></div>
+            </div>
+          </div>
+          <div class="audio-time" id="audio-time">0:00</div>
+        </div>
         <div class="rec-size" id="rec-size"></div>
       </div>
     </div>
@@ -1019,6 +1059,41 @@ function recBuildWavFromBuffer(pcmBuffer, sampleRate) {
   w(36, 'data'); v.setUint32(40, dataBytes, true);
   return new Blob([header, pcmBuffer], { type: 'audio/wav' });
 }
+// ── Lecteur audio custom (pas de contrôle volume) ───────────────────────────
+function audioToggle() {
+  const audio = document.getElementById('rec-audio');
+  if (!audio.src) return;
+  if (audio.paused) { audio.play(); } else { audio.pause(); }
+}
+
+(function initAudioPlayer() {
+  const audio   = document.getElementById('rec-audio');
+  const btn     = document.getElementById('audio-play-btn');
+  const fill    = document.getElementById('audio-progress-fill');
+  const timeEl  = document.getElementById('audio-time');
+  const wrap    = document.getElementById('audio-progress-wrap');
+
+  function fmtTime(s) {
+    const m = Math.floor(s / 60);
+    return m + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  }
+
+  audio.addEventListener('play',  () => { btn.textContent = '⏸'; });
+  audio.addEventListener('pause', () => { btn.textContent = '▶'; });
+  audio.addEventListener('ended', () => { btn.textContent = '▶'; fill.style.width = '0%'; });
+
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.duration) return;
+    fill.style.width = (audio.currentTime / audio.duration * 100) + '%';
+    timeEl.textContent = fmtTime(audio.currentTime);
+  });
+
+  wrap.addEventListener('click', (e) => {
+    if (!audio.duration) return;
+    const rect = wrap.getBoundingClientRect();
+    audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
+  });
+})();
 </script>
 </body>
 </html>
