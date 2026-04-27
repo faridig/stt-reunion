@@ -264,9 +264,8 @@ label {
   letter-spacing: 0.08em;
   color: rgba(255,255,255,0.5);
   margin-bottom: 6px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
-label:first-of-type { margin-top: 0; }
 
 input[type=email] {
   width: 100%;
@@ -434,7 +433,7 @@ input[type=email]:focus {
   border-radius: 14px;
   padding: 28px 20px 22px;
   text-align: center;
-  margin-bottom: 16px;
+  margin-bottom: 0;
   background: rgba(231,35,119,0.06);
 }
 .rec-timer {
@@ -511,6 +510,13 @@ input[type=email]:focus {
   margin-top: 6px;
   font-family: monospace;
 }
+
+/* ── Section envoi (email + bouton) ── */
+.send-section {
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin-top: 24px;
+  padding-top: 4px;
+}
 </style>
 </head>
 <body>
@@ -529,26 +535,14 @@ input[type=email]:focus {
 <!-- Card principale -->
 <div class="card">
 
-  <!-- ── Étape 1 : formulaire ── -->
+  <!-- ── Étape 1 : enregistrement ── -->
   <div id="step1">
     <div class="card-title">Transcription</div>
-    <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:24px;margin-top:8px;">
-      Bienvenue ! Tes réunions, enfin en texte — sans galère. Saisis ton email, tu enregistres juste après et reçois la transcription dans ta boîte mail.
+    <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:20px;margin-top:8px;">
+      Enregistre ta réunion, puis saisis ton email pour recevoir la transcription.
     </p>
 
-    <label for="email">Adresse email</label>
-    <input type="email" id="email" placeholder="prenom.nom@nxtfood.fr" />
-
-    <button class="btn btn-primary" id="btn-prepare" onclick="prepareUpload()">
-      Continuer →
-    </button>
-    <div id="err1" class="alert alert-err hidden"></div>
-  </div>
-
-  <!-- ── Étape 2 : enregistrement ── -->
-  <div id="step2" class="hidden">
-
-    <div id="rec-panel" class="rec-panel">
+    <div class="rec-panel">
       <div class="rec-timer" id="rec-timer">00:00</div>
       <div class="rec-limit">Max 90 min &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
       <div class="rec-meter" id="rec-meter"></div>
@@ -558,28 +552,36 @@ input[type=email]:focus {
         <button class="btn-rec btn-rec-stop"  id="btn-rec-stop"  onclick="recStop()"  disabled>⏹ Arrêter</button>
       </div>
       <div class="rec-preview hidden" id="rec-preview">
-        <div class="rec-preview-label">Aperçu avant upload</div>
+        <div class="rec-preview-label">Aperçu avant envoi</div>
         <audio id="rec-audio" controls></audio>
         <div class="rec-size" id="rec-size"></div>
       </div>
     </div>
+    <div id="rec-alert" class="hidden"></div>
 
-    <div class="progress-wrap hidden" id="progress-wrap">
-      <div class="progress-track">
-        <div class="progress-fill" id="prog-fill"></div>
+    <!-- Section envoi — visible après enregistrement -->
+    <div id="send-section" class="send-section hidden">
+      <label for="email">Adresse email *</label>
+      <input type="email" id="email" placeholder="prenom.nom@nxtfood.fr" />
+      <div id="err-email" class="alert alert-err hidden"></div>
+
+      <div class="progress-wrap hidden" id="progress-wrap">
+        <div class="progress-track">
+          <div class="progress-fill" id="prog-fill"></div>
+        </div>
+        <div class="progress-text" id="prog-text"></div>
       </div>
-      <div class="progress-text" id="prog-text"></div>
-    </div>
-    <div id="alert2" class="hidden"></div>
+      <div id="alert-upload" class="hidden"></div>
 
-    <button class="btn btn-primary" id="btn-upload" onclick="startUpload()" disabled>
-      Envoyer pour transcription →
-    </button>
-    <button class="btn btn-secondary" onclick="resetToStep1()">← Retour</button>
+      <button class="btn btn-primary" id="btn-upload" onclick="startUpload()">
+        Envoyer pour transcription →
+      </button>
+      <button class="btn btn-secondary" onclick="resetRecorder()">← Recommencer</button>
+    </div>
   </div>
 
-  <!-- ── Étape 3 : succès ── -->
-  <div id="step3" class="hidden">
+  <!-- ── Étape 2 : succès ── -->
+  <div id="step2" class="hidden">
     <div class="success-block">
       <span class="success-icon">🎙️</span>
       <div class="success-title">Transcription lancée !</div>
@@ -591,7 +593,7 @@ input[type=email]:focus {
       <div class="success-ref">Réf : <span id="job-display"></span></div>
     </div>
     <hr class="divider">
-    <button class="btn btn-secondary" style="margin-top: 0;" onclick="resetToStep1()">
+    <button class="btn btn-secondary" style="margin-top: 0;" onclick="resetRecorder()">
       Nouvelle transcription
     </button>
   </div>
@@ -605,28 +607,35 @@ let uploadUrl = null;
 let jobId = null;
 let recordedBlob = null;
 
-// ── Étape 1 → 2 ──────────────────────────────────────────────────────────────
-async function prepareUpload() {
-  const email  = document.getElementById('email').value.trim();
-  const suffix = '.wav';
-  const model  = 'large-v3';
-  const errEl  = document.getElementById('err1');
+// ── Upload → GCS (appelé depuis le bouton "Envoyer pour transcription") ────────
+async function startUpload() {
+  const file    = recordedBlob;
+  const email   = document.getElementById('email').value.trim();
+  const errEl   = document.getElementById('err-email');
+  const alertEl = document.getElementById('alert-upload');
 
-  if (!email) { showErr(errEl, 'Saisis ton adresse email.'); return; }
+  if (!email) { showAlert(errEl, 'err', 'Saisis ton adresse email.'); return; }
   if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
-    showErr(errEl, 'Adresse email invalide.'); return;
+    showAlert(errEl, 'err', 'Adresse email invalide.'); return;
   }
   errEl.classList.add('hidden');
+  if (!file) return;
 
-  const btn = document.getElementById('btn-prepare');
+  const btn      = document.getElementById('btn-upload');
+  const progWrap = document.getElementById('progress-wrap');
+  const progFill = document.getElementById('prog-fill');
+  const progText = document.getElementById('prog-text');
+
+  alertEl.classList.add('hidden');
   btn.disabled = true;
   btn.textContent = 'Préparation…';
 
+  // 1. Génère la signed URL et crée le job Firestore
   try {
     const resp = await fetch('/api/generate-url', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({email, suffix, model}),
+      body: JSON.stringify({email, suffix: '.wav', model: 'large-v3'}),
     });
     if (!resp.ok) {
       const d = await resp.json().catch(() => ({}));
@@ -635,32 +644,15 @@ async function prepareUpload() {
     const data = await resp.json();
     uploadUrl = data.upload_url;
     jobId     = data.job_id;
-
-    document.getElementById('step1').classList.add('hidden');
-    document.getElementById('step2').classList.remove('hidden');
-    recInitMeter();
   } catch (e) {
-    showErr(errEl, e.message);
-  } finally {
+    showAlert(alertEl, 'err', e.message);
     btn.disabled = false;
-    btn.textContent = 'Continuer →';
+    btn.textContent = 'Envoyer pour transcription →';
+    return;
   }
-}
 
-// ── Upload → GCS ─────────────────────────────────────────────────────────────
-function startUpload() {
-  const file = recordedBlob;
-  if (!file) return;
-
-  const alertEl   = document.getElementById('alert2');
-  const progWrap  = document.getElementById('progress-wrap');
-  const progFill  = document.getElementById('prog-fill');
-  const progText  = document.getElementById('prog-text');
-  const btn       = document.getElementById('btn-upload');
-
-  alertEl.classList.add('hidden');
+  // 2. Upload le fichier WAV vers GCS
   progWrap.classList.remove('hidden');
-  btn.disabled = true;
   btn.textContent = 'Upload en cours…';
 
   const xhr = new XMLHttpRequest();
@@ -687,11 +679,10 @@ function startUpload() {
           const d = await r.json().catch(() => ({}));
           throw new Error('Erreur lancement (' + r.status + ') : ' + (d.detail || 'inconnue'));
         }
-        document.getElementById('email-display').textContent =
-          document.getElementById('email').value.trim();
+        document.getElementById('email-display').textContent = email;
         document.getElementById('job-display').textContent = jobId;
-        document.getElementById('step2').classList.add('hidden');
-        document.getElementById('step3').classList.remove('hidden');
+        document.getElementById('step1').classList.add('hidden');
+        document.getElementById('step2').classList.remove('hidden');
       } catch (e) {
         showAlert(alertEl, 'err', 'Upload OK, mais erreur au lancement : ' + e.message);
         btn.disabled = false;
@@ -717,18 +708,19 @@ function startUpload() {
 }
 
 // ── Reset ────────────────────────────────────────────────────────────────────
-function resetToStep1() {
+function resetRecorder() {
   uploadUrl    = null;
   jobId        = null;
   recordedBlob = null;
   document.getElementById('step2').classList.add('hidden');
-  document.getElementById('step3').classList.add('hidden');
   document.getElementById('step1').classList.remove('hidden');
-  document.getElementById('err1').classList.add('hidden');
-  document.getElementById('alert2').classList.add('hidden');
+  document.getElementById('send-section').classList.add('hidden');
+  document.getElementById('err-email').classList.add('hidden');
+  document.getElementById('alert-upload').classList.add('hidden');
   document.getElementById('progress-wrap').classList.add('hidden');
   document.getElementById('prog-fill').style.width = '0%';
-  document.getElementById('btn-upload').disabled = true;
+  document.getElementById('email').value = '';
+  document.getElementById('btn-upload').disabled = false;
   document.getElementById('btn-upload').textContent = 'Envoyer pour transcription →';
   recCleanup();
 }
@@ -813,7 +805,7 @@ function recInitMeter() {
 }
 
 async function recStart() {
-  const alertEl = document.getElementById('alert2');
+  const alertEl = document.getElementById('rec-alert');
   alertEl.classList.add('hidden');
   try {
     if (recState === 'idle') {
@@ -914,7 +906,8 @@ async function recStop() {
   audioEl.src = URL.createObjectURL(recordedBlob);
   document.getElementById('rec-size').textContent = sizeMB + ' MB — WAV PCM 16-bit 16 kHz mono';
   document.getElementById('rec-preview').classList.remove('hidden');
-  document.getElementById('btn-upload').disabled = false;
+  document.getElementById('send-section').classList.remove('hidden');
+  document.getElementById('email').focus();
   document.getElementById('btn-rec-start').disabled = true;
   document.getElementById('btn-rec-pause').disabled = true;
   document.getElementById('btn-rec-stop').disabled  = true;
