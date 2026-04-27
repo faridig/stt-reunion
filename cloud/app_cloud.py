@@ -504,6 +504,8 @@ input[type=email]:focus {
   margin-bottom: 6px;
 }
 .rec-preview audio { width: 100%; border-radius: 8px; }
+audio::-webkit-media-controls-volume-slider,
+audio::-webkit-media-controls-mute-button { display: none !important; }
 .rec-size {
   font-size: 10px;
   color: rgba(255,255,255,0.3);
@@ -553,7 +555,7 @@ input[type=email]:focus {
       </div>
       <div class="rec-preview hidden" id="rec-preview">
         <div class="rec-preview-label">Aperçu avant envoi</div>
-        <audio id="rec-audio" controls></audio>
+        <audio id="rec-audio" controls controlsList="novolume nofullscreen nodownload"></audio>
         <div class="rec-size" id="rec-size"></div>
       </div>
     </div>
