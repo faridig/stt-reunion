@@ -89,7 +89,7 @@ Utilisateur reçoit email avec transcription (~15-30 min après l'upload)
 | Image interface | `europe-west1-docker.pkg.dev/stt-reunion/stt-repo/nxtfood-stt:cloudrun` |
 | Image worker | `europe-west1-docker.pkg.dev/stt-reunion/stt-repo/nxtfood-stt:worker` |
 | Bucket input | `gs://stt-inputs-stt-reunion` |
-| Bucket output | `gs://stt-outputs-stt-reunion` |
+| Bucket output | `gs://stt-outputs-stt-reunion` — lifecycle 7 jours |
 | Firestore | collection `jobs` — europe-west1 |
 | Cloud Tasks | queue `stt-queue` — europe-west1 |
 | Compte de service | `stt-cloudrun-sa@stt-reunion.iam.gserviceaccount.com` |
@@ -158,6 +158,8 @@ Statuts possibles : `pending_upload` → `pending` → `processing` → `done` |
 ```bash
 gsutil cp gs://stt-outputs-stt-reunion/jobs/JOB_ID/audio_transcription.md ./transcription.md
 ```
+
+> Les fichiers sont supprimés automatiquement après **7 jours**. L'email reçu à la fin de la transcription est la copie permanente.
 
 ---
 
