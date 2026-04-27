@@ -532,6 +532,9 @@ input[type=email]:focus {
   <!-- ── Étape 1 : formulaire ── -->
   <div id="step1">
     <div class="card-title">Transcription</div>
+    <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:24px;margin-top:8px;">
+      Enregistre ta réunion. La transcription arrive dans ta boîte en 15-30 min.
+    </p>
 
     <label for="email">Adresse email</label>
     <input type="email" id="email" placeholder="prenom.nom@nxtfood.fr" />
