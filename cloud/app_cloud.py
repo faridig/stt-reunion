@@ -533,7 +533,7 @@ input[type=email]:focus {
   <div id="step1">
     <div class="card-title">Transcription</div>
     <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:24px;margin-top:8px;">
-      Enregistre ta réunion. La transcription arrive dans ta boîte en 15-30 min.
+      Bienvenue ! Fini les prises de notes galère en réunion. Enregistre ta voix — on se charge du reste et tu reçois la transcription complète direct dans ta boîte mail. 🎙️
     </p>
 
     <label for="email">Adresse email</label>
