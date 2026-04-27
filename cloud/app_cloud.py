@@ -720,7 +720,7 @@ select option { background: #2a2a2a; color: #fff; }
     <!-- Panneau enregistreur (affiché en mode 'rec') -->
     <div id="rec-panel" class="rec-panel hidden">
       <div class="rec-timer" id="rec-timer">00:00</div>
-      <div class="rec-limit">Max 90 min</div>
+      <div class="rec-limit">Max 90 min &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
       <div class="rec-meter" id="rec-meter"></div>
       <div class="rec-controls">
         <button class="btn-rec btn-rec-start" id="btn-rec-start" onclick="recStart()">▶ Démarrer</button>
@@ -987,10 +987,17 @@ let audioCtx    = null;
 let mediaStream = null;
 let workletNode = null;
 let analyserNode = null;
-let pcmChunks   = [];
 let recSeconds  = 0;
 let recTimerInterval = null;
 let meterRafId  = null;
+// OPFS — écriture progressive sur disque local (zéro RAM accumulée)
+let opfsFileHandle = null;
+let opfsWritable   = null;
+let opfsByteCount  = 0;
+// Buffer temporaire 1s → flush OPFS
+const FLUSH_THRESHOLD = 16000; // samples
+let pendingChunks  = [];
+let pendingSamples = 0;
 
 function recInitMeter() {
   const m = document.getElementById('rec-meter');
@@ -1005,6 +1012,11 @@ function recInitMeter() {
 
 async function recStart() {
   if (recState === 'idle') {
+    if (!navigator.storage?.getDirectory) {
+      showAlert(document.getElementById('alert2'), 'err',
+        'OPFS non supporté par ce navigateur. Utilise Chrome 86+ ou Edge 86+.');
+      return;
+    }
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
@@ -1013,6 +1025,14 @@ async function recStart() {
       showAlert(document.getElementById('alert2'), 'err', 'Microphone inaccessible : ' + e.message);
       return;
     }
+    // Initialise le fichier PCM dans OPFS
+    const root = await navigator.storage.getDirectory();
+    opfsFileHandle = await root.getFileHandle('stt-rec.pcm', { create: true });
+    opfsWritable   = await opfsFileHandle.createWritable();
+    opfsByteCount  = 0;
+    pendingChunks  = [];
+    pendingSamples = 0;
+
     audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: REC_SAMPLE_RATE });
     const wBlob = new Blob([WORKLET_SRC], { type: 'application/javascript' });
     const wUrl  = URL.createObjectURL(wBlob);
@@ -1021,13 +1041,15 @@ async function recStart() {
     const source = audioCtx.createMediaStreamSource(mediaStream);
     workletNode  = new AudioWorkletNode(audioCtx, 'pcm-capture');
     workletNode.port.onmessage = (e) => {
-      if (recState === 'recording') pcmChunks.push(new Int16Array(e.data));
+      if (recState !== 'recording') return;
+      pendingChunks.push(new Int16Array(e.data));
+      pendingSamples += e.data.byteLength / 2;
+      if (pendingSamples >= FLUSH_THRESHOLD) recFlushToOpfs();
     };
     analyserNode = audioCtx.createAnalyser();
     analyserNode.fftSize = 256;
     source.connect(analyserNode);
     source.connect(workletNode);
-    pcmChunks  = [];
     recSeconds = 0;
     recInitMeter();
   }
@@ -1063,12 +1085,23 @@ async function recStop() {
   clearInterval(recTimerInterval);
   cancelAnimationFrame(meterRafId);
   recResetBars();
-  if (workletNode)  { workletNode.disconnect();                  workletNode = null; }
+  if (workletNode)  { workletNode.disconnect();                     workletNode = null; }
   if (mediaStream)  { mediaStream.getTracks().forEach(t=>t.stop()); mediaStream = null; }
-  if (audioCtx)     { await audioCtx.close();                    audioCtx = null; }
-  if (!wasRecording || !pcmChunks.length) return;
+  if (audioCtx)     { await audioCtx.close();                       audioCtx = null; }
+  if (!wasRecording || !opfsFileHandle) return;
 
-  recordedBlob = recBuildWav(pcmChunks, REC_SAMPLE_RATE);
+  // Flush le buffer restant puis ferme le stream OPFS
+  await recFlushToOpfs();
+  await opfsWritable.close();
+  opfsWritable = null;
+
+  // Lit le fichier PCM brut depuis OPFS
+  const opfsFile = await opfsFileHandle.getFile();
+  const pcmBuffer = await opfsFile.arrayBuffer();
+  if (!pcmBuffer.byteLength) return;
+
+  // Construit le Blob WAV en préfixant l'en-tête RIFF (zéro copie des données)
+  recordedBlob = recBuildWavFromBuffer(pcmBuffer, REC_SAMPLE_RATE);
   const sizeMB = (recordedBlob.size / 1024 / 1024).toFixed(1);
   const audioEl = document.getElementById('rec-audio');
   audioEl.src = URL.createObjectURL(recordedBlob);
@@ -1083,13 +1116,18 @@ async function recStop() {
 
 function recCleanup() {
   recState = 'idle';
-  pcmChunks = [];
+  pendingChunks  = [];
+  pendingSamples = 0;
+  opfsByteCount  = 0;
   recSeconds = 0;
   clearInterval(recTimerInterval);
   cancelAnimationFrame(meterRafId);
-  if (workletNode)  { workletNode.disconnect();                   workletNode = null; }
+  if (workletNode)  { workletNode.disconnect();                     workletNode = null; }
   if (mediaStream)  { mediaStream.getTracks().forEach(t=>t.stop()); mediaStream = null; }
-  if (audioCtx)     { audioCtx.close();                           audioCtx = null; }
+  if (audioCtx)     { audioCtx.close();                             audioCtx = null; }
+  if (opfsWritable) { opfsWritable.abort().catch(()=>{}); opfsWritable = null; }
+  recDeleteOpfsFile();
+  opfsFileHandle = null;
   const timerEl = document.getElementById('rec-timer');
   if (timerEl) {
     timerEl.textContent = '00:00';
@@ -1117,6 +1155,8 @@ function recUpdateTimer() {
     timerEl.classList.remove('live');
     timerEl.classList.add('warn');
   }
+  const diskEl = document.getElementById('rec-disk');
+  if (diskEl) diskEl.textContent = (opfsByteCount / 1024 / 1024).toFixed(1) + ' MB sur disque';
 }
 
 function recMeterLoop() {
@@ -1142,26 +1182,40 @@ function recResetBars() {
   for (const b of bars) { b.style.height = '3px'; b.style.background = 'rgba(231,35,119,0.3)'; }
 }
 
-function recBuildWav(chunks, sampleRate) {
-  const total = chunks.reduce((acc, c) => acc + c.length, 0);
-  const dataBytes = total * 2;
-  const buf = new ArrayBuffer(44 + dataBytes);
-  const v   = new DataView(buf);
-  const w   = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off+i, s.charCodeAt(i)); };
+// Flush le buffer pending vers OPFS (appelé toutes les ~1s et à l'arrêt)
+async function recFlushToOpfs() {
+  if (!pendingChunks.length || !opfsWritable) return;
+  const toFlush = pendingChunks.splice(0);
+  pendingSamples = 0;
+  const total  = toFlush.reduce((acc, c) => acc + c.length, 0);
+  const merged = new Int16Array(total);
+  let off = 0;
+  for (const c of toFlush) { merged.set(c, off); off += c.length; }
+  await opfsWritable.write(merged.buffer);
+  opfsByteCount += merged.buffer.byteLength;
+}
+
+// Supprime le fichier PCM temporaire depuis OPFS
+async function recDeleteOpfsFile() {
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry('stt-rec.pcm');
+  } catch(e) {}
+}
+
+// Construit un Blob WAV depuis un ArrayBuffer PCM brut (zéro copie des données)
+function recBuildWavFromBuffer(pcmBuffer, sampleRate) {
+  const dataBytes = pcmBuffer.byteLength;
+  const header    = new ArrayBuffer(44);
+  const v = new DataView(header);
+  const w = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off+i, s.charCodeAt(i)); };
   w(0,  'RIFF'); v.setUint32(4, 36 + dataBytes, true);
   w(8,  'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true);          // PCM
-  v.setUint16(22, 1, true);          // mono
-  v.setUint32(24, sampleRate, true);
-  v.setUint32(28, sampleRate * 2, true);
-  v.setUint16(32, 2, true);
-  v.setUint16(34, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
   w(36, 'data'); v.setUint32(40, dataBytes, true);
-  let off = 44;
-  for (const chunk of chunks) {
-    for (let i = 0; i < chunk.length; i++) { v.setInt16(off, chunk[i], true); off += 2; }
-  }
-  return new Blob([buf], { type: 'audio/wav' });
+  return new Blob([header, pcmBuffer], { type: 'audio/wav' });
 }
 </script>
 </body>
