@@ -22,6 +22,7 @@ GCS_OUTPUT_BUCKET="stt-outputs-${PROJECT}"
 
 IMAGE_CLOUDRUN="${AR_REGION}-docker.pkg.dev/${PROJECT}/${AR_REPO}/nxtfood-stt:cloudrun"
 IMAGE_WORKER="${AR_REGION}-docker.pkg.dev/${PROJECT}/${AR_REPO}/nxtfood-stt:worker"
+IMAGE_OAUTH2_PROXY="${AR_REGION}-docker.pkg.dev/${PROJECT}/${AR_REPO}/oauth2-proxy:latest"
 
 CLOUDRUN_SERVICE="nxtfood-stt-app"
 CLOUDRUN_WORKER_SERVICE="nxtfood-stt-worker"
@@ -46,23 +47,58 @@ get_worker_url() {
 # ── Déploiement interface (Cloud Run standard) ────────────────────────────────
 
 deploy_cloudrun() {
-  echo "▶ Build et push image Cloud Run…"
-  docker_login
-  sudo docker build -f cloud/Dockerfile.cloudrun -t "${IMAGE_CLOUDRUN}" .
-  sudo docker push "${IMAGE_CLOUDRUN}"
+  echo "▶ Build et push image Cloud Run via Cloud Build…"
+  gcloud builds submit \
+    --config=cloud/cloudbuild.cloudrun.yaml \
+    --substitutions="_IMAGE_CLOUDRUN=${IMAGE_CLOUDRUN}" \
+    --timeout=600 \
+    --project="${PROJECT}" \
+    .
 
   WORKER_URL=$(get_worker_url)
   if [[ -z "${WORKER_URL}" ]]; then
     echo "   ⚠ WORKER_URL introuvable — déployer d'abord le worker GPU (bash cloud/deploy.sh gpu-worker)"
   fi
 
-  echo "▶ Déploiement Cloud Run interface (${CLOUDRUN_SERVICE})…"
-  gcloud run deploy "${CLOUDRUN_SERVICE}" \
-    --image="${IMAGE_CLOUDRUN}" \
+  echo "▶ Copie oauth2-proxy vers Artifact Registry (linux/amd64)…"
+  if gcloud artifacts docker images describe "${IMAGE_OAUTH2_PROXY}" --project="${PROJECT}" &>/dev/null; then
+    echo "   ✓ oauth2-proxy déjà présent dans Artifact Registry — skip"
+  else
+    sudo docker pull --platform linux/amd64 quay.io/oauth2-proxy/oauth2-proxy:latest
+    sudo docker tag quay.io/oauth2-proxy/oauth2-proxy:latest "${IMAGE_OAUTH2_PROXY}"
+    sudo docker push "${IMAGE_OAUTH2_PROXY}"
+    echo "   ✓ oauth2-proxy pushé"
+  fi
+
+  echo "▶ Résolution du digest image (force une nouvelle révision Cloud Run)…"
+  DIGEST=$(gcloud artifacts docker images describe "${IMAGE_CLOUDRUN}" \
+    --project="${PROJECT}" \
+    --format="get(image_summary.digest)" 2>/dev/null)
+  IMAGE_CLOUDRUN_PINNED="${IMAGE_CLOUDRUN}@${DIGEST}"
+  echo "   ✓ Digest : ${DIGEST}"
+
+  echo "▶ Déploiement Cloud Run interface + oauth2-proxy sidecar (${CLOUDRUN_SERVICE})…"
+  # Multi-container via YAML : oauth2-proxy (ingress) + FastAPI (sidecar)
+  # Le YAML évite l'ambiguïté de port quand les deux images ont un EXPOSE dans leur Dockerfile.
+  # On pince l'image par digest pour forcer une nouvelle révision même si le tag est identique.
+  YAML_TMP=$(mktemp /tmp/cloudrun-service-XXXXXX.yaml)
+  sed \
+    -e "s|FASTAPI_IMAGE_PLACEHOLDER|${IMAGE_CLOUDRUN_PINNED}|g" \
+    -e "s|WORKER_URL_PLACEHOLDER|${WORKER_URL}|g" \
+    -e "s|OAUTH2_PROXY_IMAGE_PLACEHOLDER|${IMAGE_OAUTH2_PROXY}|g" \
+    cloud/cloudrun-service.yaml > "${YAML_TMP}"
+
+  gcloud run services replace "${YAML_TMP}" \
     --region="${REGION}" \
-    --platform=managed \
-    --service-account="${SA_CLOUDRUN}" \
-    --set-env-vars="GCP_PROJECT=${PROJECT},GCS_INPUT_BUCKET=${GCS_INPUT_BUCKET},CLOUD_TASKS_QUEUE=stt-queue,CLOUD_TASKS_LOCATION=${REGION},WORKER_URL=${WORKER_URL},FIRESTORE_COLLECTION=jobs" \
+    --project="${PROJECT}"
+
+  rm -f "${YAML_TMP}"
+
+  # Rendre le service public (oauth2-proxy gère l'authentification)
+  gcloud run services add-iam-policy-binding "${CLOUDRUN_SERVICE}" \
+    --region="${REGION}" \
+    --member="allUsers" \
+    --role="roles/run.invoker" \
     --project="${PROJECT}"
 
   URL=$(gcloud run services describe "${CLOUDRUN_SERVICE}" \
@@ -97,7 +133,7 @@ deploy_gpu_worker() {
     --no-allow-unauthenticated \
     --service-account="${SA_CLOUDRUN}" \
     --set-secrets="HF_TOKEN=hf-token:latest,SMTP_PASSWORD=smtp-password:latest" \
-    --set-env-vars="GCP_PROJECT=${PROJECT},GCS_INPUT_BUCKET=${GCS_INPUT_BUCKET},GCS_OUTPUT_BUCKET=${GCS_OUTPUT_BUCKET},FIRESTORE_COLLECTION=jobs,SMTP_HOST=smtp.office365.com,SMTP_PORT=587,SMTP_USER=farid.igouti@nxtfood.fr,SMTP_FROM=farid.igouti@nxtfood.fr" \
+    --set-env-vars="GCP_PROJECT=${PROJECT},GCS_INPUT_BUCKET=${GCS_INPUT_BUCKET},GCS_OUTPUT_BUCKET=${GCS_OUTPUT_BUCKET},FIRESTORE_COLLECTION=jobs,SMTP_HOST=smtp.office365.com,SMTP_PORT=587,SMTP_USER=lab.ia@nxtfood.fr,SMTP_FROM=lab.ia@nxtfood.fr" \
     --execution-environment=gen2 \
     --no-cpu-throttling \
     --no-gpu-zonal-redundancy \

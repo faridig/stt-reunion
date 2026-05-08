@@ -1,0 +1,76 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: nxtfood-stt-app
+  labels:
+    cloud.googleapis.com/location: europe-west1
+spec:
+  template:
+    metadata:
+      annotations:
+        run.googleapis.com/execution-environment: gen2
+    spec:
+      serviceAccountName: stt-cloudrun-sa@stt-reunion.iam.gserviceaccount.com
+      containers:
+
+      # ── Conteneur ingress : oauth2-proxy (reçoit le trafic externe) ──────────
+      - name: oauth2-proxy
+        image: OAUTH2_PROXY_IMAGE_PLACEHOLDER
+        ports:
+          - containerPort: 4180
+        startupProbe:
+          tcpSocket:
+            port: 4180
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 6
+        env:
+          - name: OAUTH2_PROXY_PROVIDER
+            value: oidc
+          - name: OAUTH2_PROXY_OIDC_ISSUER_URL
+            value: https://login.microsoftonline.com/21aa992f-60cb-4048-b8b9-64e1fb98e11f/v2.0
+          - name: OAUTH2_PROXY_CLIENT_ID
+            value: "c1e7d466-62b1-4a93-a16a-7f0b23c72a92"
+          - name: OAUTH2_PROXY_UPSTREAMS
+            value: http://localhost:8080/
+          - name: OAUTH2_PROXY_EMAIL_DOMAINS
+            value: nxtfood.fr
+          - name: OAUTH2_PROXY_PASS_ACCESS_TOKEN
+            value: "true"
+          - name: OAUTH2_PROXY_PASS_USER_HEADERS
+            value: "true"
+          - name: OAUTH2_PROXY_SKIP_PROVIDER_BUTTON
+            value: "true"
+          - name: OAUTH2_PROXY_SCOPE
+            value: "openid email https://graph.microsoft.com/Calendars.Read"
+          - name: OAUTH2_PROXY_HTTP_ADDRESS
+            value: "0.0.0.0:4180"
+          - name: OAUTH2_PROXY_COOKIE_SECURE
+            value: "true"
+          - name: OAUTH2_PROXY_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: oauth2-client-secret
+                key: "3"
+          - name: OAUTH2_PROXY_COOKIE_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: oauth2-cookie-secret
+                key: "2"
+
+      # ── Conteneur sidecar : FastAPI (accessible uniquement via localhost) ────
+      - name: fastapi
+        image: FASTAPI_IMAGE_PLACEHOLDER
+        env:
+          - name: GCP_PROJECT
+            value: stt-reunion
+          - name: GCS_INPUT_BUCKET
+            value: stt-inputs-stt-reunion
+          - name: CLOUD_TASKS_QUEUE
+            value: stt-queue
+          - name: CLOUD_TASKS_LOCATION
+            value: europe-west1
+          - name: WORKER_URL
+            value: WORKER_URL_PLACEHOLDER
+          - name: FIRESTORE_COLLECTION
+            value: jobs
