@@ -54,7 +54,7 @@ Navigateur → [FastAPI interface] → signed URL → GCS
 | Ressource | Valeur |
 |-----------|--------|
 | Interface Cloud Run | `nxtfood-stt-app` — europe-west1 |
-| Worker Cloud Run GPU | `nxtfood-stt-worker` — europe-west1 — NVIDIA L4 — 8 CPU — 32 Gi — max 1 instance |
+| Worker Cloud Run GPU | `nxtfood-stt-worker` — europe-west1 — NVIDIA L4 (24 Go VRAM) — 8 CPU — 32 Gi RAM — max 1 instance |
 | Image interface | `europe-west1-docker.pkg.dev/stt-reunion/stt-repo/nxtfood-stt:cloudrun` |
 | Image worker | `europe-west1-docker.pkg.dev/stt-reunion/stt-repo/nxtfood-stt:worker` |
 | Buckets GCS | `stt-inputs-stt-reunion` / `stt-outputs-stt-reunion` (lifecycle 7 jours sur output) |
@@ -132,11 +132,14 @@ gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=
 | Quota mémoire GPU dépassé | `--max-instances=2` × 32 Gi > 40 Gi quota | `--max-instances=1` |
 | GPU zonal redundancy refusé | Pas de quota | `--no-gpu-zonal-redundancy` |
 | `SMTP_PASSWORD` vide | Lecture module-level avant injection Secret Manager | `--set-secrets` Cloud Run injecte avant démarrage |
+| `gcloud run services replace` ne crée pas de nouvelle révision | Tag d'image mutable (`cloudrun`) : Cloud Run voit la même URL et ne redéploie pas | `deploy.sh` résout le digest après Cloud Build (`gcloud artifacts docker images describe … --format="get(image_summary.digest)"`) et pince l'image par digest dans le YAML |
 
 ---
 
 ## Points techniques importants
 
+- **Build image interface** : toujours via Cloud Build (`bash cloud/deploy.sh cloudrun`) — le push local se bloque sur le réseau WSL
+- **Header email oauth2-proxy** : oauth2-proxy envoie `X-Forwarded-Email` (pas `X-Auth-Request-Email`). Lire avec `request.headers.get("X-Forwarded-Email", "")`
 - **Build image worker** : toujours via Cloud Build (`bash cloud/deploy.sh gpu-worker`), jamais en local
 - **WhisperX** : installer en dernier dans le Dockerfile (le resolver pip le supprime sinon)
 - **Signed URL V4** : `credentials.service_account_email` + `credentials.token` — nécessite `roles/iam.serviceAccountTokenCreator` sur le projet

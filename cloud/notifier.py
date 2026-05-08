@@ -15,11 +15,12 @@ from email.mime.text import MIMEText
 
 logger = logging.getLogger(__name__)
 
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.office365.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_HOST     = os.getenv("SMTP_HOST", "smtp.office365.com")
+SMTP_PORT     = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER     = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
+SMTP_FROM     = os.getenv("SMTP_FROM", SMTP_USER)
+NOTIFY_EMAIL  = os.getenv("NOTIFY_EMAIL", "")  # destinataire fixe — remplace to_email si défini
 
 
 def send_transcription(
@@ -27,35 +28,39 @@ def send_transcription(
     original_filename: str,
     md_content: str,
     md_filename: str,
+    meeting_subject: str = "",
+    meeting_date: str = "",
 ) -> None:
-    """
-    Envoie la transcription par email avec le .md en pièce jointe.
-
-    Parameters
-    ----------
-    to_email : str
-        Adresse email du destinataire.
-    original_filename : str
-        Nom du fichier audio source (affiché dans le corps du mail).
-    md_content : str
-        Contenu du fichier Markdown à joindre.
-    md_filename : str
-        Nom du fichier .md en pièce jointe.
-    """
     if not SMTP_USER or not SMTP_PASSWORD:
         raise ValueError("SMTP_USER et SMTP_PASSWORD doivent être définis.")
 
+    recipient = NOTIFY_EMAIL or to_email
+
     msg = MIMEMultipart()
     msg["From"] = SMTP_FROM
-    msg["To"] = to_email
-    msg["Subject"] = f"Transcription prête — {original_filename}"
+    msg["To"] = recipient
+    if meeting_subject:
+        msg["Subject"] = f"Transcription — {meeting_subject} ({meeting_date})"
+    else:
+        msg["Subject"] = f"Transcription prête — {original_filename}"
 
-    body = (
-        f"Bonjour,\n\n"
-        f"Votre transcription est disponible en pièce jointe.\n\n"
-        f"Fichier source : {original_filename}\n\n"
-        f"NxtFood STT\n"
-    )
+    if meeting_subject:
+        body = (
+            f"Bonjour,\n\n"
+            f"La transcription de votre réunion est disponible en pièce jointe.\n\n"
+            f"Réunion : {meeting_subject}\n"
+            f"Date : {meeting_date}\n"
+            f"Demandée par : {to_email}\n\n"
+            f"NxtFood STT\n"
+        )
+    else:
+        body = (
+            f"Bonjour,\n\n"
+            f"Une transcription est disponible en pièce jointe.\n\n"
+            f"Demandée par : {to_email}\n"
+            f"Fichier source : {original_filename}\n\n"
+            f"NxtFood STT\n"
+        )
     msg.attach(MIMEText(body, "plain", "utf-8"))
 
     attachment = MIMEBase("text", "markdown")

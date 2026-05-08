@@ -14,9 +14,10 @@ import uuid
 mimetypes.add_type("font/otf", ".otf")
 mimetypes.add_type("font/ttf", ".ttf")
 
+import httpx
 import google.auth
 import google.auth.transport.requests
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from google.cloud import firestore, storage, tasks_v2
@@ -89,7 +90,8 @@ def _generate_signed_url(job_id: str, suffix: str) -> tuple[str, str]:
 
 
 def _create_job(
-    job_id: str, gcs_path: str, email: str, model: str, suffix: str
+    job_id: str, gcs_path: str, email: str, model: str, suffix: str,
+    meeting_subject: str = "", meeting_date: str = "",
 ) -> None:
     _db().collection(FIRESTORE_COLLECTION).document(job_id).set({
         "job_id": job_id,
@@ -98,6 +100,8 @@ def _create_job(
         "audio_gcs_path": gcs_path,
         "original_filename": f"audio{suffix}",
         "model_name": model,
+        "meeting_subject": meeting_subject,
+        "meeting_date": meeting_date,
         "created_at": SERVER_TIMESTAMP,
         "started_at": None,
         "finished_at": None,
@@ -139,9 +143,11 @@ def _launch_job(job_id: str) -> None:
 # ---------------------------------------------------------------------------
 
 class GenerateUrlRequest(BaseModel):
-    email: str
     suffix: str  # ".mp3" | ".wav" | ".flac"
     model: str
+    meeting_subject: str = ""
+    meeting_date: str = ""
+    email: str = ""  # fallback si X-Auth-Request-Email manquant
 
 
 class GenerateUrlResponse(BaseModel):
@@ -264,9 +270,8 @@ label {
   letter-spacing: 0.08em;
   color: rgba(255,255,255,0.5);
   margin-bottom: 6px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
-label:first-of-type { margin-top: 0; }
 
 input[type=email] {
   width: 100%;
@@ -434,7 +439,7 @@ input[type=email]:focus {
   border-radius: 14px;
   padding: 28px 20px 22px;
   text-align: center;
-  margin-bottom: 16px;
+  margin-bottom: 0;
   background: rgba(231,35,119,0.06);
 }
 .rec-timer {
@@ -504,12 +509,56 @@ input[type=email]:focus {
   letter-spacing: 0.06em;
   margin-bottom: 6px;
 }
-.rec-preview audio { width: 100%; border-radius: 8px; }
+.audio-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.audio-play-btn {
+  flex-shrink: 0;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--pink);
+  color: var(--white);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.15s;
+}
+.audio-play-btn:hover { transform: scale(1.08); }
+.audio-progress-wrap { flex: 1; cursor: pointer; padding: 6px 0; }
+.audio-progress-track {
+  background: rgba(255,255,255,0.12);
+  border-radius: 4px; height: 4px; position: relative;
+}
+.audio-progress-fill {
+  background: var(--pink); border-radius: 4px; height: 100%; width: 0%;
+  pointer-events: none;
+}
+.audio-time {
+  font-size: 10px; color: rgba(255,255,255,0.4);
+  font-family: monospace; flex-shrink: 0; min-width: 36px; text-align: right;
+}
 .rec-size {
   font-size: 10px;
   color: rgba(255,255,255,0.3);
   margin-top: 6px;
   font-family: monospace;
+}
+
+/* ── Section envoi (email + bouton) ── */
+.send-section {
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin-top: 24px;
+  padding-top: 4px;
+}
+#meeting-select option {
+  background: #1e1e2e;
+  color: #fff;
 }
 </style>
 </head>
@@ -529,69 +578,79 @@ input[type=email]:focus {
 <!-- Card principale -->
 <div class="card">
 
-  <!-- ── Étape 1 : formulaire ── -->
+  <!-- ── Étape 1 : enregistrement ── -->
   <div id="step1">
-    <div class="card-title">Transcription</div>
-    <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:24px;margin-top:8px;">
-      Bienvenue ! Tes réunions, enfin en texte — sans galère. Saisis ton email, tu enregistres juste après et reçois la transcription dans ta boîte mail.
+    <div class="card-title">Compte rendu de réunion avec une pincée d'IA.</div>
+    <p style="font-size:13px;color:rgba(255,255,255,0.55);line-height:1.6;margin-bottom:20px;margin-top:8px;">
+      Appuie sur rec. On s'occupe du reste.
     </p>
 
-    <label for="email">Adresse email</label>
-    <input type="email" id="email" placeholder="prenom.nom@nxtfood.fr" />
-
-    <button class="btn btn-primary" id="btn-prepare" onclick="prepareUpload()">
-      Continuer →
-    </button>
-    <div id="err1" class="alert alert-err hidden"></div>
-  </div>
-
-  <!-- ── Étape 2 : enregistrement ── -->
-  <div id="step2" class="hidden">
-
-    <div id="rec-panel" class="rec-panel">
+    <div class="rec-panel">
       <div class="rec-timer" id="rec-timer">00:00</div>
       <div class="rec-limit">Max 90 min &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
       <div class="rec-meter" id="rec-meter"></div>
       <div class="rec-controls">
-        <button class="btn-rec btn-rec-start" id="btn-rec-start" onclick="recStart()">▶ Démarrer</button>
+        <button class="btn-rec btn-rec-start" id="btn-rec-start" onclick="recStart()">⏺ REC</button>
         <button class="btn-rec btn-rec-pause" id="btn-rec-pause" onclick="recPause()" disabled>⏸ Pause</button>
         <button class="btn-rec btn-rec-stop"  id="btn-rec-stop"  onclick="recStop()"  disabled>⏹ Arrêter</button>
       </div>
       <div class="rec-preview hidden" id="rec-preview">
-        <div class="rec-preview-label">Aperçu avant upload</div>
-        <audio id="rec-audio" controls></audio>
+        <div class="rec-preview-label">Aperçu avant envoi</div>
+        <audio id="rec-audio"></audio>
+        <div class="audio-player">
+          <button class="audio-play-btn" id="audio-play-btn" onclick="audioToggle()">▶</button>
+          <div class="audio-progress-wrap" id="audio-progress-wrap">
+            <div class="audio-progress-track">
+              <div class="audio-progress-fill" id="audio-progress-fill"></div>
+            </div>
+          </div>
+          <div class="audio-time" id="audio-time">0:00</div>
+        </div>
         <div class="rec-size" id="rec-size"></div>
       </div>
     </div>
+    <div id="rec-alert" class="hidden"></div>
 
-    <div class="progress-wrap hidden" id="progress-wrap">
-      <div class="progress-track">
-        <div class="progress-fill" id="prog-fill"></div>
+    <!-- Section envoi — visible après enregistrement -->
+    <div id="send-section" class="send-section hidden">
+      <label for="meeting-select">Réunion concernée</label>
+      <select id="meeting-select" style="width:100%;padding:10px 12px;border-radius:10px;border:none;background:rgba(255,255,255,0.12);color:#fff;font-size:14px;margin-bottom:12px;">
+        <option value="">— Réunion sans titre —</option>
+      </select>
+      <div id="err-meeting" class="alert alert-err hidden"></div>
+
+      <div class="progress-wrap hidden" id="progress-wrap">
+        <div class="progress-track">
+          <div class="progress-fill" id="prog-fill"></div>
+        </div>
+        <div class="progress-text" id="prog-text"></div>
       </div>
-      <div class="progress-text" id="prog-text"></div>
-    </div>
-    <div id="alert2" class="hidden"></div>
+      <div id="alert-upload" class="hidden"></div>
 
-    <button class="btn btn-primary" id="btn-upload" onclick="startUpload()" disabled>
-      Envoyer pour transcription →
-    </button>
-    <button class="btn btn-secondary" onclick="resetToStep1()">← Retour</button>
+      <button class="btn btn-primary" id="btn-upload" onclick="startUpload()">
+        Envoyer →
+      </button>
+      <button class="btn btn-secondary" onclick="resetRecorder()">← Recommencer</button>
+    </div>
   </div>
 
-  <!-- ── Étape 3 : succès ── -->
-  <div id="step3" class="hidden">
+  <!-- ── Étape 2 : succès ── -->
+  <div id="step2" class="hidden">
     <div class="success-block">
       <span class="success-icon">🎙️</span>
-      <div class="success-title">Transcription lancée !</div>
+      <div class="success-title">C'est parti !</div>
       <p class="success-body">
-        Le résultat sera envoyé à<br>
-        <strong id="email-display"></strong><br>
+        Votre compte rendu vous sera servi chaud dans votre boîte mail<br>
+        (<strong id="email-display"></strong>)<br>
         dans 15 à 30 minutes.
+      </p>
+      <p class="success-body" id="meeting-display-wrap" style="display:none;margin-top:8px;font-size:13px;opacity:0.75;">
+        Réunion : <strong id="meeting-display"></strong>
       </p>
       <div class="success-ref">Réf : <span id="job-display"></span></div>
     </div>
     <hr class="divider">
-    <button class="btn btn-secondary" style="margin-top: 0;" onclick="resetToStep1()">
+    <button class="btn btn-secondary" style="margin-top: 0;" onclick="resetRecorder()">
       Nouvelle transcription
     </button>
   </div>
@@ -604,29 +663,61 @@ input[type=email]:focus {
 let uploadUrl = null;
 let jobId = null;
 let recordedBlob = null;
+let userEmail = '';
 
-// ── Étape 1 → 2 ──────────────────────────────────────────────────────────────
-async function prepareUpload() {
-  const email  = document.getElementById('email').value.trim();
-  const suffix = '.wav';
-  const model  = 'large-v3';
-  const errEl  = document.getElementById('err1');
+// ── Chargement de l'email et du calendrier au démarrage ──────────────────────
+(async function init() {
+  try {
+    const me = await fetch('/api/me').then(r => r.json());
+    userEmail = me.email || '';
+    if (userEmail) {
+      document.getElementById('email-display').textContent = userEmail;
+    }
+  } catch(e) {}
 
-  if (!email) { showErr(errEl, 'Saisis ton adresse email.'); return; }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
-    showErr(errEl, 'Adresse email invalide.'); return;
+  try {
+    const meetings = await fetch('/api/calendar').then(r => r.json());
+    const sel = document.getElementById('meeting-select');
+    meetings.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = JSON.stringify({subject: m.subject, date: m.date});
+      opt.textContent = m.date + ' — ' + m.subject;
+      sel.appendChild(opt);
+    });
+  } catch(e) {}
+})();
+
+// ── Upload → GCS (appelé depuis le bouton "Envoyer pour transcription") ────────
+async function startUpload() {
+  const file    = recordedBlob;
+  const alertEl = document.getElementById('alert-upload');
+  if (!file) return;
+
+  const sel = document.getElementById('meeting-select');
+  let meetingSubject = '', meetingDate = '';
+  if (sel.value) {
+    try {
+      const m = JSON.parse(sel.value);
+      meetingSubject = m.subject;
+      meetingDate    = m.date;
+    } catch(e) {}
   }
-  errEl.classList.add('hidden');
 
-  const btn = document.getElementById('btn-prepare');
+  const btn      = document.getElementById('btn-upload');
+  const progWrap = document.getElementById('progress-wrap');
+  const progFill = document.getElementById('prog-fill');
+  const progText = document.getElementById('prog-text');
+
+  alertEl.classList.add('hidden');
   btn.disabled = true;
   btn.textContent = 'Préparation…';
 
+  // 1. Génère la signed URL et crée le job Firestore
   try {
     const resp = await fetch('/api/generate-url', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({email, suffix, model}),
+      body: JSON.stringify({suffix: '.wav', model: 'large-v3', meeting_subject: meetingSubject, meeting_date: meetingDate, email: userEmail}),
     });
     if (!resp.ok) {
       const d = await resp.json().catch(() => ({}));
@@ -635,32 +726,15 @@ async function prepareUpload() {
     const data = await resp.json();
     uploadUrl = data.upload_url;
     jobId     = data.job_id;
-
-    document.getElementById('step1').classList.add('hidden');
-    document.getElementById('step2').classList.remove('hidden');
-    recInitMeter();
   } catch (e) {
-    showErr(errEl, e.message);
-  } finally {
+    showAlert(alertEl, 'err', e.message);
     btn.disabled = false;
-    btn.textContent = 'Continuer →';
+    btn.textContent = 'Envoyer →';
+    return;
   }
-}
 
-// ── Upload → GCS ─────────────────────────────────────────────────────────────
-function startUpload() {
-  const file = recordedBlob;
-  if (!file) return;
-
-  const alertEl   = document.getElementById('alert2');
-  const progWrap  = document.getElementById('progress-wrap');
-  const progFill  = document.getElementById('prog-fill');
-  const progText  = document.getElementById('prog-text');
-  const btn       = document.getElementById('btn-upload');
-
-  alertEl.classList.add('hidden');
+  // 2. Upload le fichier WAV vers GCS
   progWrap.classList.remove('hidden');
-  btn.disabled = true;
   btn.textContent = 'Upload en cours…';
 
   const xhr = new XMLHttpRequest();
@@ -687,20 +761,23 @@ function startUpload() {
           const d = await r.json().catch(() => ({}));
           throw new Error('Erreur lancement (' + r.status + ') : ' + (d.detail || 'inconnue'));
         }
-        document.getElementById('email-display').textContent =
-          document.getElementById('email').value.trim();
+        document.getElementById('email-display').textContent = userEmail;
         document.getElementById('job-display').textContent = jobId;
-        document.getElementById('step2').classList.add('hidden');
-        document.getElementById('step3').classList.remove('hidden');
+        if (meetingSubject) {
+          document.getElementById('meeting-display').textContent = meetingSubject;
+          document.getElementById('meeting-display-wrap').style.display = '';
+        }
+        document.getElementById('step1').classList.add('hidden');
+        document.getElementById('step2').classList.remove('hidden');
       } catch (e) {
         showAlert(alertEl, 'err', 'Upload OK, mais erreur au lancement : ' + e.message);
         btn.disabled = false;
-        btn.textContent = 'Envoyer pour transcription →';
+        btn.textContent = 'Envoyer →';
       }
     } else {
       showAlert(alertEl, 'err', 'Erreur GCS HTTP ' + xhr.status + '. Réessaie.');
       btn.disabled = false;
-      btn.textContent = 'Envoyer pour transcription →';
+      btn.textContent = 'Envoyer →';
     }
   };
 
@@ -709,7 +786,7 @@ function startUpload() {
       'Erreur réseau lors de l\\'upload. ' +
       'Vérifie que la configuration CORS du bucket GCS est correcte.');
     btn.disabled = false;
-    btn.textContent = 'Envoyer pour transcription →';
+    btn.textContent = 'Envoyer →';
   };
 
   xhr.open('PUT', uploadUrl);
@@ -717,19 +794,21 @@ function startUpload() {
 }
 
 // ── Reset ────────────────────────────────────────────────────────────────────
-function resetToStep1() {
+function resetRecorder() {
   uploadUrl    = null;
   jobId        = null;
   recordedBlob = null;
   document.getElementById('step2').classList.add('hidden');
-  document.getElementById('step3').classList.add('hidden');
   document.getElementById('step1').classList.remove('hidden');
-  document.getElementById('err1').classList.add('hidden');
-  document.getElementById('alert2').classList.add('hidden');
+  document.getElementById('send-section').classList.add('hidden');
+  document.getElementById('err-meeting').classList.add('hidden');
+  document.getElementById('alert-upload').classList.add('hidden');
   document.getElementById('progress-wrap').classList.add('hidden');
   document.getElementById('prog-fill').style.width = '0%';
-  document.getElementById('btn-upload').disabled = true;
-  document.getElementById('btn-upload').textContent = 'Envoyer pour transcription →';
+  document.getElementById('meeting-select').value = '';
+  document.getElementById('meeting-display-wrap').style.display = 'none';
+  document.getElementById('btn-upload').disabled = false;
+  document.getElementById('btn-upload').textContent = 'Envoyer →';
   recCleanup();
 }
 
@@ -813,7 +892,7 @@ function recInitMeter() {
 }
 
 async function recStart() {
-  const alertEl = document.getElementById('alert2');
+  const alertEl = document.getElementById('rec-alert');
   alertEl.classList.add('hidden');
   try {
     if (recState === 'idle') {
@@ -914,7 +993,8 @@ async function recStop() {
   audioEl.src = URL.createObjectURL(recordedBlob);
   document.getElementById('rec-size').textContent = sizeMB + ' MB — WAV PCM 16-bit 16 kHz mono';
   document.getElementById('rec-preview').classList.remove('hidden');
-  document.getElementById('btn-upload').disabled = false;
+  document.getElementById('send-section').classList.remove('hidden');
+  document.getElementById('meeting-select').focus();
   document.getElementById('btn-rec-start').disabled = true;
   document.getElementById('btn-rec-pause').disabled = true;
   document.getElementById('btn-rec-stop').disabled  = true;
@@ -943,7 +1023,7 @@ function recCleanup() {
   const previewEl = document.getElementById('rec-preview');
   if (previewEl) previewEl.classList.add('hidden');
   const btnStart = document.getElementById('btn-rec-start');
-  if (btnStart) { btnStart.disabled = false; btnStart.textContent = '▶ Démarrer'; }
+  if (btnStart) { btnStart.disabled = false; btnStart.textContent = '⏺ REC'; }
   const btnPause = document.getElementById('btn-rec-pause');
   if (btnPause) btnPause.disabled = true;
   const btnStop = document.getElementById('btn-rec-stop');
@@ -1024,6 +1104,41 @@ function recBuildWavFromBuffer(pcmBuffer, sampleRate) {
   w(36, 'data'); v.setUint32(40, dataBytes, true);
   return new Blob([header, pcmBuffer], { type: 'audio/wav' });
 }
+// ── Lecteur audio custom (pas de contrôle volume) ───────────────────────────
+function audioToggle() {
+  const audio = document.getElementById('rec-audio');
+  if (!audio.src) return;
+  if (audio.paused) { audio.play(); } else { audio.pause(); }
+}
+
+(function initAudioPlayer() {
+  const audio   = document.getElementById('rec-audio');
+  const btn     = document.getElementById('audio-play-btn');
+  const fill    = document.getElementById('audio-progress-fill');
+  const timeEl  = document.getElementById('audio-time');
+  const wrap    = document.getElementById('audio-progress-wrap');
+
+  function fmtTime(s) {
+    const m = Math.floor(s / 60);
+    return m + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  }
+
+  audio.addEventListener('play',  () => { btn.textContent = '⏸'; });
+  audio.addEventListener('pause', () => { btn.textContent = '▶'; });
+  audio.addEventListener('ended', () => { btn.textContent = '▶'; fill.style.width = '0%'; });
+
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.duration) return;
+    fill.style.width = (audio.currentTime / audio.duration * 100) + '%';
+    timeEl.textContent = fmtTime(audio.currentTime);
+  });
+
+  wrap.addEventListener('click', (e) => {
+    if (!audio.duration) return;
+    const rect = wrap.getBoundingClientRect();
+    audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
+  });
+})();
 </script>
 </body>
 </html>
@@ -1057,12 +1172,16 @@ def stcore_host_config():
 
 
 @app.post("/api/generate-url", response_model=GenerateUrlResponse)
-def api_generate_url(req: GenerateUrlRequest):
+def api_generate_url(req: GenerateUrlRequest, request: Request):
     allowed = {".mp3", ".wav", ".flac"}
     if req.suffix not in allowed:
         raise HTTPException(status_code=400, detail=f"Format non supporté : {req.suffix}")
-    if not req.email or "@" not in req.email:
-        raise HTTPException(status_code=400, detail="Email invalide")
+
+    email = (request.headers.get("X-Forwarded-Email", "")
+             or request.headers.get("X-Auth-Request-Email", "")
+             or req.email)
+    if not email:
+        raise HTTPException(status_code=401, detail="Non authentifié")
 
     try:
         job_id = str(uuid.uuid4())
@@ -1070,14 +1189,59 @@ def api_generate_url(req: GenerateUrlRequest):
         _create_job(
             job_id=job_id,
             gcs_path=gcs_path,
-            email=req.email,
+            email=email,
             model=req.model,
             suffix=req.suffix,
+            meeting_subject=req.meeting_subject,
+            meeting_date=req.meeting_date,
         )
         return GenerateUrlResponse(job_id=job_id, upload_url=upload_url)
     except Exception as exc:
         logger.exception("Erreur génération signed URL")
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/me")
+def api_me(request: Request):
+    email = (request.headers.get("X-Forwarded-Email", "")
+             or request.headers.get("X-Auth-Request-Email", ""))
+    return {"email": email}
+
+
+@app.get("/api/calendar")
+def api_calendar(request: Request):
+    token = request.headers.get("X-Forwarded-Access-Token", "")
+    if not token:
+        return []
+
+    today = datetime.datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    now = today.isoformat() + "Z"
+    end = (today + datetime.timedelta(days=7)).isoformat() + "Z"
+    try:
+        resp = httpx.get(
+            "https://graph.microsoft.com/v1.0/me/calendarView",
+            params={
+                "startDateTime": now,
+                "endDateTime": end,
+                "$select": "subject,start",
+                "$top": "50",
+            },
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=10,
+        )
+        data = resp.json()
+        if resp.status_code != 200:
+            logger.warning("Graph API calendrier %s : %s", resp.status_code, data)
+            return []
+        events = data.get("value", [])
+
+        return [
+            {"subject": e.get("subject") or "Sans titre", "date": e["start"]["dateTime"][:10]}
+            for e in events
+        ]
+    except Exception as exc:
+        logger.warning("Erreur Graph API calendrier : %s", exc)
+        return []
 
 
 @app.post("/api/launch")

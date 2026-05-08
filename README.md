@@ -85,7 +85,7 @@ Utilisateur reçoit email avec transcription (~15-30 min après l'upload)
 | Ressource | Valeur |
 |-----------|--------|
 | Interface Cloud Run | `nxtfood-stt-app` — europe-west1 |
-| Worker Cloud Run GPU | `nxtfood-stt-worker` — europe-west1 — NVIDIA L4 — 8 CPU — 32 Gi |
+| Worker Cloud Run GPU | `nxtfood-stt-worker` — europe-west1 — NVIDIA L4 (24 Go VRAM) — 8 CPU — 32 Gi RAM |
 | Image interface | `europe-west1-docker.pkg.dev/stt-reunion/stt-repo/nxtfood-stt:cloudrun` |
 | Image worker | `europe-west1-docker.pkg.dev/stt-reunion/stt-repo/nxtfood-stt:worker` |
 | Bucket input | `gs://stt-inputs-stt-reunion` |
