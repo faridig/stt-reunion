@@ -87,6 +87,7 @@ def _process_job(db: firestore.Client, job_id: str, job: dict) -> None:
     model_name: str = job.get("model_name", "large-v3")
     meeting_subject: str = job.get("meeting_subject", "")
     meeting_date: str = job.get("meeting_date", "")[:10]
+    meeting_attendees: list = job.get("meeting_attendees", [])
 
     _, _, bucket_name, blob_name = gcs_path.split("/", 3)
 
@@ -106,7 +107,7 @@ def _process_job(db: firestore.Client, job_id: str, job: dict) -> None:
             progress_cb=lambda msg, pct: logger.info("[%d%%] %s", pct, msg),
         )
 
-        md_content = format_as_markdown(result, original_filename)
+        md_content = format_as_markdown(result, original_filename, meeting_attendees=meeting_attendees)
         if meeting_subject and meeting_date:
             md_filename = f"{meeting_date}_{_sanitize_filename(meeting_subject)}_{job_id[:8]}.md"
         else:

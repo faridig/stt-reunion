@@ -116,6 +116,7 @@ def _clean_text(text: str) -> str:
 def format_as_markdown(
     pipeline_result: dict[str, Any],
     filename: str,
+    meeting_attendees: list[str] | None = None,
 ) -> str:
     """
     Génère le contenu Markdown complet de la transcription.
@@ -166,6 +167,16 @@ def format_as_markdown(
     lines.append(f"**Langue détectée :** {language.upper()}")
     lines.append(f"**Nombre d'intervenants détectés :** {speaker_count}")
     lines.append("")
+
+    if meeting_attendees:
+        names = ", ".join(f"**{n}**" for n in meeting_attendees)
+        lines.append(
+            f"> Cette réunion a réuni les participants suivants (source : calendrier Microsoft) : {names}. "
+            f"Dans la transcription ci-dessous, les intervenants sont numérotés par ordre de première prise de parole "
+            f"(Intervenant 1, Intervenant 2…). "
+            f"Ces identifiants sont à rapprocher des noms réels pour toute analyse, attribution ou résumé."
+        )
+        lines.append("")
 
     # ── Légende des intervenants ─────────────────────────────────────────────
     lines.append("## Intervenants")

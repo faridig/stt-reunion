@@ -91,7 +91,7 @@ def _generate_signed_url(job_id: str, suffix: str) -> tuple[str, str]:
 
 def _create_job(
     job_id: str, gcs_path: str, email: str, model: str, suffix: str,
-    meeting_subject: str = "", meeting_date: str = "",
+    meeting_subject: str = "", meeting_date: str = "", meeting_attendees: list = None,
 ) -> None:
     _db().collection(FIRESTORE_COLLECTION).document(job_id).set({
         "job_id": job_id,
@@ -102,6 +102,7 @@ def _create_job(
         "model_name": model,
         "meeting_subject": meeting_subject,
         "meeting_date": meeting_date,
+        "meeting_attendees": meeting_attendees or [],
         "created_at": SERVER_TIMESTAMP,
         "started_at": None,
         "finished_at": None,
@@ -147,6 +148,7 @@ class GenerateUrlRequest(BaseModel):
     model: str
     meeting_subject: str = ""
     meeting_date: str = ""
+    meeting_attendees: list[str] = []
     email: str = ""  # fallback si X-Auth-Request-Email manquant
 
 
@@ -680,7 +682,7 @@ let userEmail = '';
     const sel = document.getElementById('meeting-select');
     meetings.forEach(m => {
       const opt = document.createElement('option');
-      opt.value = JSON.stringify({subject: m.subject, date: m.date});
+      opt.value = JSON.stringify({subject: m.subject, date: m.date, attendees: m.attendees || []});
       opt.textContent = m.date + ' — ' + m.subject;
       sel.appendChild(opt);
     });
@@ -694,12 +696,13 @@ async function startUpload() {
   if (!file) return;
 
   const sel = document.getElementById('meeting-select');
-  let meetingSubject = '', meetingDate = '';
+  let meetingSubject = '', meetingDate = '', meetingAttendees = [];
   if (sel.value) {
     try {
       const m = JSON.parse(sel.value);
-      meetingSubject = m.subject;
-      meetingDate    = m.date;
+      meetingSubject   = m.subject;
+      meetingDate      = m.date;
+      meetingAttendees = m.attendees || [];
     } catch(e) {}
   }
 
@@ -717,7 +720,7 @@ async function startUpload() {
     const resp = await fetch('/api/generate-url', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({suffix: '.wav', model: 'large-v3', meeting_subject: meetingSubject, meeting_date: meetingDate, email: userEmail}),
+      body: JSON.stringify({suffix: '.wav', model: 'large-v3', meeting_subject: meetingSubject, meeting_date: meetingDate, meeting_attendees: meetingAttendees, email: userEmail}),
     });
     if (!resp.ok) {
       const d = await resp.json().catch(() => ({}));
@@ -1194,6 +1197,7 @@ def api_generate_url(req: GenerateUrlRequest, request: Request):
             suffix=req.suffix,
             meeting_subject=req.meeting_subject,
             meeting_date=req.meeting_date,
+            meeting_attendees=req.meeting_attendees,
         )
         return GenerateUrlResponse(job_id=job_id, upload_url=upload_url)
     except Exception as exc:
@@ -1223,7 +1227,7 @@ def api_calendar(request: Request):
             params={
                 "startDateTime": now,
                 "endDateTime": end,
-                "$select": "subject,start",
+                "$select": "subject,start,attendees",
                 "$top": "50",
             },
             headers={"Authorization": f"Bearer {token}"},
@@ -1236,7 +1240,15 @@ def api_calendar(request: Request):
         events = data.get("value", [])
 
         return [
-            {"subject": e.get("subject") or "Sans titre", "date": e["start"]["dateTime"][:10]}
+            {
+                "subject": e.get("subject") or "Sans titre",
+                "date": e["start"]["dateTime"][:10],
+                "attendees": [
+                    a["emailAddress"]["name"]
+                    for a in e.get("attendees", [])
+                    if a.get("emailAddress", {}).get("name")
+                ],
+            }
             for e in events
         ]
     except Exception as exc:

@@ -40,26 +40,31 @@ def send_transcription(
     msg["From"] = SMTP_FROM
     msg["To"] = recipient
     if meeting_subject:
-        msg["Subject"] = f"Transcription — {meeting_subject} ({meeting_date})"
+        msg["Subject"] = f"Votre réunion « {meeting_subject} » du {meeting_date} a été transcrite"
     else:
-        msg["Subject"] = f"Transcription prête — {original_filename}"
+        msg["Subject"] = f"Votre enregistrement a été transcrit — {original_filename}"
+
+    instructions = (
+        f"Pour générer le compte rendu structuré :\n"
+        f"  1. Ouvrez votre projet Claude (claude.ai)\n"
+        f"  2. Uploadez le fichier joint dans la conversation\n"
+        f"  3. Utilisez le skill /meeting-transcript-analysis\n"
+    )
 
     if meeting_subject:
         body = (
             f"Bonjour,\n\n"
-            f"La transcription de votre réunion est disponible en pièce jointe.\n\n"
-            f"Réunion : {meeting_subject}\n"
-            f"Date : {meeting_date}\n"
-            f"Demandée par : {to_email}\n\n"
-            f"NxtFood STT\n"
+            f"La transcription de votre réunion « {meeting_subject} » du {meeting_date} "
+            f"est disponible en pièce jointe.\n\n"
+            f"{instructions}\n"
+            f"Farid\n"
         )
     else:
         body = (
             f"Bonjour,\n\n"
-            f"Une transcription est disponible en pièce jointe.\n\n"
-            f"Demandée par : {to_email}\n"
-            f"Fichier source : {original_filename}\n\n"
-            f"NxtFood STT\n"
+            f"La transcription de votre enregistrement est disponible en pièce jointe.\n\n"
+            f"{instructions}\n"
+            f"Farid\n"
         )
     msg.attach(MIMEText(body, "plain", "utf-8"))
 
