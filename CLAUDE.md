@@ -62,6 +62,24 @@ Navigateur → [FastAPI interface] → signed URL → GCS
 | Cloud Tasks | queue `stt-queue` — europe-west1 |
 | SA principal | `stt-cloudrun-sa@stt-reunion.iam.gserviceaccount.com` |
 | Secrets | `hf-token`, `smtp-password` (Secret Manager) |
+| Artifact Registry | politique de nettoyage : images taguées conservées, non-taguées supprimées après 30 jours |
+
+### Champs Firestore (collection `jobs`)
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `job_id` | str | UUID du job |
+| `status` | str | `pending_upload` → `pending` → `processing` → `done` \| `error` |
+| `email` | str | Email du demandeur (issu de `X-Forwarded-Email` oauth2-proxy) |
+| `audio_gcs_path` | str | Chemin GCS du fichier audio source |
+| `original_filename` | str | Nom du fichier audio |
+| `model_name` | str | Modèle Whisper utilisé (ex. `large-v3`) |
+| `meeting_subject` | str | Sujet de la réunion (calendrier Microsoft) |
+| `meeting_date` | str | Date de la réunion (YYYY-MM-DD) |
+| `meeting_attendees` | list[str] | Noms des participants extraits du calendrier Microsoft via Graph API |
+| `output_gcs_path` | str | Chemin GCS du Markdown généré |
+| `error_message` | str | Message d'erreur si status=error |
+| `created_at` / `started_at` / `finished_at` | timestamp | Horodatages |
 
 ---
 
@@ -133,6 +151,7 @@ gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=
 | GPU zonal redundancy refusé | Pas de quota | `--no-gpu-zonal-redundancy` |
 | `SMTP_PASSWORD` vide | Lecture module-level avant injection Secret Manager | `--set-secrets` Cloud Run injecte avant démarrage |
 | `gcloud run services replace` ne crée pas de nouvelle révision | Tag d'image mutable (`cloudrun`) : Cloud Run voit la même URL et ne redéploie pas | `deploy.sh` résout le digest après Cloud Build (`gcloud artifacts docker images describe … --format="get(image_summary.digest)"`) et pince l'image par digest dans le YAML |
+| Emails envoyés à `lab.ia@nxtfood.fr` au lieu du demandeur | `NOTIFY_EMAIL=lab.ia@nxtfood.fr` injecté manuellement sur le worker Cloud Run | Supprimer via `gcloud run services update nxtfood-stt-worker --remove-env-vars=NOTIFY_EMAIL` — ne jamais définir `NOTIFY_EMAIL` en prod |
 
 ---
 
@@ -147,6 +166,9 @@ gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=
 - **Firestore statuts** : `pending_upload` → `pending` → `processing` → `done` | `error`
 - **Scale-to-zero** : le worker GPU démarre en ~2 min à froid (chargement modèle + téléchargement pyannote ~360 MB au 1er démarrage)
 - **Lifecycle bucket output** : suppression automatique après 7 jours — l'email est la copie permanente
+- **Participants calendrier** : `/api/calendar` interroge Graph API avec `$select=subject,start,attendees` — les noms sont stockés dans `meeting_attendees` (Firestore) et affichés dans le Markdown via une phrase contextuelle LLM-friendly (blockquote)
+- **Email de transcription** : objet `Votre réunion « … » du … a été transcrite`, corps avec instructions `/meeting-transcript-analysis` sur claude.ai, signé Farid — template dans `cloud/notifier.py`
+- **`NOTIFY_EMAIL`** : variable d'env worker à ne jamais définir en prod — si présente, elle écrase le destinataire pour tous les jobs
 
 <!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands
