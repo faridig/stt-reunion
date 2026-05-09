@@ -82,7 +82,7 @@ Accès : `ssh farid@10.0.10.130`
 | PostgreSQL | v17 — écoute sur `localhost` uniquement (port 5432 jamais exposé) |
 | Base | `stt_reunion` |
 | Utilisateur | `stt_worker` |
-| Table | `transcriptions` |
+| Table | `transcriptions` — colonnes : `job_id`, `email`, `meeting_subject`, `meeting_date`, `meeting_attendees`, `original_filename`, `audio_duration`, `language`, `model_name`, `md_content` (TEXT), `segments` (JSONB), `speaker_map` (JSONB), `gcs_audio_path`, `gcs_output_path`, `processing_time`, `created_at`, `processed_at` |
 | Script cron | `/opt/stt/corpus_importer.py` — `* * * * *` |
 | Credentials GCP | `/opt/stt/stt-corpus-reader.json` (clé JSON du SA `stt-corpus-reader`) |
 | Config `.env` | `/opt/stt/.env` — `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `GCS_OUTPUT_BUCKET`, `GOOGLE_APPLICATION_CREDENTIALS` |
@@ -159,6 +159,18 @@ gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=
 # Vérifier les dernières transcriptions importées
 psql -U stt_worker -d stt_reunion -h localhost \
   -c "SELECT job_id, email, language, audio_duration, processed_at FROM transcriptions ORDER BY processed_at DESC LIMIT 5;"
+
+# Lire le contenu Markdown d'une transcription
+psql -U stt_worker -d stt_reunion -h localhost \
+  -c "SELECT md_content FROM transcriptions WHERE job_id = 'JOB_ID';"
+
+# Lire un extrait des dernières transcriptions
+psql -U stt_worker -d stt_reunion -h localhost \
+  -c "SELECT job_id, email, left(md_content, 500) AS extrait FROM transcriptions ORDER BY processed_at DESC LIMIT 3;"
+
+# Lire les segments JSON (timestamps + texte brut)
+psql -U stt_worker -d stt_reunion -h localhost \
+  -c "SELECT segments FROM transcriptions WHERE job_id = 'JOB_ID';"
 
 # Vérifier le corpus.json d'un job dans GCS
 gsutil cat gs://stt-outputs-stt-reunion/jobs/JOB_ID/corpus.json | python3 -m json.tool | head -30
