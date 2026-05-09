@@ -119,9 +119,16 @@ deploy_gpu_worker() {
     --role="roles/secretmanager.secretAccessor" \
     --condition=None
 
+  echo "▶ Résolution du digest image worker (force une nouvelle révision Cloud Run)…"
+  DIGEST=$(gcloud artifacts docker images describe "${IMAGE_WORKER}" \
+    --project="${PROJECT}" \
+    --format="get(image_summary.digest)" 2>/dev/null)
+  IMAGE_WORKER_PINNED="${IMAGE_WORKER}@${DIGEST}"
+  echo "   ✓ Digest : ${DIGEST}"
+
   echo "▶ Déploiement worker sur Cloud Run GPU (L4 — ${REGION})…"
   gcloud run deploy "${CLOUDRUN_WORKER_SERVICE}" \
-    --image="${IMAGE_WORKER}" \
+    --image="${IMAGE_WORKER_PINNED}" \
     --region="${REGION}" \
     --gpu=1 \
     --gpu-type=nvidia-l4 \

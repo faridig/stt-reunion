@@ -20,8 +20,12 @@ Navigateur → [FastAPI interface] → signed URL → GCS
                                 → Firestore job (pending_upload → pending)
                                 → Cloud Tasks (OIDC) → [Worker GPU L4]
                                                           → WhisperX + pyannote
-                                                          → GCS output
+                                                          → GCS output (.md)
                                                           → Email SMTP
+                                                          → corpus.json → GCS
+                                                                             ↓
+                                                          [Cron OVH — corpus_importer.py]
+                                                          → PostgreSQL (stt_reunion)
 ```
 
 ### Fichiers clés
@@ -36,6 +40,7 @@ Navigateur → [FastAPI interface] → signed URL → GCS
 | `cloud/Dockerfile.cloudrun` | Image interface (python:3.11-slim + FastAPI + uvicorn) |
 | `cloud/Dockerfile.worker` | Image worker (nvidia/cuda:12.1.1 + WhisperX v3.8.5) |
 | `cloud/cloudbuild.worker.yaml` | Build worker via Cloud Build (évite timeout réseau local) |
+| `cloud/corpus_importer.py` | Script cron OVH : lit corpus.json depuis GCS → INSERT PostgreSQL |
 | `cloud/deploy.sh` | Déploiement (cloudrun / gpu-worker / build-worker / all) |
 
 ---
@@ -63,6 +68,28 @@ Navigateur → [FastAPI interface] → signed URL → GCS
 | SA principal | `stt-cloudrun-sa@stt-reunion.iam.gserviceaccount.com` |
 | Secrets | `hf-token`, `smtp-password` (Secret Manager) |
 | Artifact Registry | politique de nettoyage : images taguées conservées, non-taguées supprimées après 30 jours |
+| SA corpus reader | `stt-corpus-reader@stt-reunion.iam.gserviceaccount.com` — `objectViewer` sur `stt-outputs-stt-reunion` |
+
+---
+
+## Infrastructure OVH — Corpus PostgreSQL
+
+VM OVH `docker-sandbox` — IP publique `54.36.121.98`, IP privée `10.0.10.130`.
+Accès : `ssh farid@10.0.10.130`
+
+| Ressource | Valeur |
+|-----------|--------|
+| PostgreSQL | v17 — écoute sur `localhost` uniquement (port 5432 jamais exposé) |
+| Base | `stt_reunion` |
+| Utilisateur | `stt_worker` |
+| Table | `transcriptions` |
+| Script cron | `/opt/stt/corpus_importer.py` — `* * * * *` |
+| Credentials GCP | `/opt/stt/stt-corpus-reader.json` (clé JSON du SA `stt-corpus-reader`) |
+| Config `.env` | `/opt/stt/.env` — `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `GCS_OUTPUT_BUCKET`, `GOOGLE_APPLICATION_CREDENTIALS` |
+| Log cron | `/var/log/corpus_importer.log` |
+| Venv Python | `/opt/stt/venv` (`google-cloud-storage`, `psycopg2-binary`, `python-dotenv`) |
+
+---
 
 ### Champs Firestore (collection `jobs`)
 
@@ -127,6 +154,20 @@ gcloud run services describe nxtfood-stt-app --region=europe-west1 --project=stt
 # ── URL du worker ─────────────────────────────────────────────────────────────
 gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=stt-reunion \
   --format="get(status.url)"
+
+# ── Corpus PostgreSQL (depuis la VM OVH) ──────────────────────────────────────
+# Vérifier les dernières transcriptions importées
+psql -U stt_worker -d stt_reunion -h localhost \
+  -c "SELECT job_id, email, language, audio_duration, processed_at FROM transcriptions ORDER BY processed_at DESC LIMIT 5;"
+
+# Vérifier le corpus.json d'un job dans GCS
+gsutil cat gs://stt-outputs-stt-reunion/jobs/JOB_ID/corpus.json | python3 -m json.tool | head -30
+
+# Logs du cron importer
+tail -f /var/log/corpus_importer.log
+
+# Lancer manuellement le script importer
+/opt/stt/venv/bin/python /opt/stt/corpus_importer.py
 ```
 
 ---
@@ -152,6 +193,11 @@ gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=
 | `SMTP_PASSWORD` vide | Lecture module-level avant injection Secret Manager | `--set-secrets` Cloud Run injecte avant démarrage |
 | `gcloud run services replace` ne crée pas de nouvelle révision | Tag d'image mutable (`cloudrun`) : Cloud Run voit la même URL et ne redéploie pas | `deploy.sh` résout le digest après Cloud Build (`gcloud artifacts docker images describe … --format="get(image_summary.digest)"`) et pince l'image par digest dans le YAML |
 | Emails envoyés à `lab.ia@nxtfood.fr` au lieu du demandeur | `NOTIFY_EMAIL=lab.ia@nxtfood.fr` injecté manuellement sur le worker Cloud Run | Supprimer via `gcloud run services update nxtfood-stt-worker --remove-env-vars=NOTIFY_EMAIL` — ne jamais définir `NOTIFY_EMAIL` en prod |
+| `gcloud run deploy` ne crée pas de nouvelle révision pour le worker | Tag `:worker` mutable — Cloud Run détecte la même URL et réutilise la révision | `deploy.sh` résout le digest après Cloud Build et pince l'image par digest (`@sha256:…`) avant `gcloud run deploy` |
+| `json.dumps` échoue sur segments WhisperX | WhisperX renvoie des scalars numpy (`float32`, `int64`) non sérialisables | `_to_json_safe()` dans `worker.py` : `.item()` sur les scalars numpy, `.tolist()` sur les arrays |
+| `psycopg2` connexion échoue avec `!` dans le mot de passe | URL `postgresql://user:pass!@host` — `!` mal parsé | Utiliser `psycopg2.connect(**DB_PARAMS)` avec dict séparé au lieu d'une URL |
+| `PermissionError` écriture `/var/log/corpus_importer.log` | L'utilisateur `farid` ne peut pas écrire dans `/var/log` | `sudo touch /var/log/corpus_importer.log && sudo chown farid:farid /var/log/corpus_importer.log` |
+| Venv Python requis sur OVH (Ubuntu 24.10) | Ubuntu "questing" : environnement Python externally-managed | Créer venv : `python3 -m venv /opt/stt/venv && /opt/stt/venv/bin/pip install ...` |
 
 ---
 
@@ -169,6 +215,9 @@ gcloud run services describe nxtfood-stt-worker --region=europe-west1 --project=
 - **Participants calendrier** : `/api/calendar` interroge Graph API avec `$select=subject,start,attendees` — les noms sont stockés dans `meeting_attendees` (Firestore) et affichés dans le Markdown via une phrase contextuelle LLM-friendly (blockquote)
 - **Email de transcription** : objet `Votre réunion « … » du … a été transcrite`, corps avec instructions `/meeting-transcript-analysis` sur claude.ai, signé Farid — template dans `cloud/notifier.py`
 - **`NOTIFY_EMAIL`** : variable d'env worker à ne jamais définir en prod — si présente, elle écrase le destinataire pour tous les jobs
+- **Corpus pipeline (GCS pull)** : Cloud Run écrit `corpus.json` dans GCS après chaque transcription (non bloquant, dans un `try/except`). Le script cron OVH poll GCS toutes les minutes et insère les nouveaux JSON dans PostgreSQL. PostgreSQL reste sur `localhost` OVH — port 5432 jamais exposé à Internet.
+- **Digest pinning worker** : `deploy.sh` résout le digest de l'image worker après Cloud Build et le passe à `gcloud run deploy --image=…@sha256:…` pour forcer une nouvelle révision (même fix que pour l'interface).
+- **`corpus_importer.py` sur OVH** : utilise le venv `/opt/stt/venv`, lit `/opt/stt/.env` via `python-dotenv`, s'authentifie GCP via `/opt/stt/stt-corpus-reader.json`. La clé JSON ne doit jamais être committée.
 
 <!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands

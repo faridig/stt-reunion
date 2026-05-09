@@ -7,6 +7,7 @@ transcrit via WhisperX, uploade le Markdown et envoie l'email.
 Cloud Run gère le scale-to-zero — plus besoin de shutdown explicite.
 """
 
+import json
 import logging
 import os
 import re
@@ -22,7 +23,7 @@ from google.cloud.firestore import SERVER_TIMESTAMP
 from pydantic import BaseModel
 
 sys.path.insert(0, "/app")
-from formatter import format_as_markdown
+from formatter import format_as_markdown, _build_speaker_map
 from notifier import send_transcription
 # transcriber importé lazily dans _process_job : torch + whisperx sont lourds
 # et retarderaient le démarrage du container au-delà du timeout Cloud Run.
@@ -132,6 +133,44 @@ def _process_job(db: firestore.Client, job_id: str, job: dict) -> None:
         meeting_date=meeting_date,
     )
     logger.info("Job %s terminé, email envoyé à %s.", job_id, email)
+
+    try:
+        def _to_json_safe(obj):
+            if isinstance(obj, dict):
+                return {k: _to_json_safe(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [_to_json_safe(v) for v in obj]
+            if hasattr(obj, "item"):   # numpy scalar → Python natif
+                return obj.item()
+            if hasattr(obj, "tolist"):  # numpy array → list Python
+                return obj.tolist()
+            return obj
+
+        corpus = {
+            "job_id": job_id,
+            "email": email,
+            "meeting_subject": meeting_subject,
+            "meeting_date": meeting_date,
+            "meeting_attendees": meeting_attendees,
+            "original_filename": original_filename,
+            "audio_duration": result.get("audio_duration", 0.0),
+            "language": result.get("language", ""),
+            "model_name": result.get("model", model_name),
+            "md_content": md_content,
+            "segments": _to_json_safe(result.get("segments", [])),
+            "speaker_map": _build_speaker_map(result.get("segments", [])),
+            "gcs_audio_path": gcs_path,
+            "gcs_output_path": output_gcs_path,
+            "processing_time": result.get("processing_time", 0.0),
+        }
+        corpus_blob = f"jobs/{job_id}/corpus.json"
+        _gcs().bucket(GCS_OUTPUT_BUCKET).blob(corpus_blob).upload_from_string(
+            json.dumps(corpus, ensure_ascii=False),
+            content_type="application/json",
+        )
+        logger.info("corpus.json écrit dans GCS : gs://%s/%s", GCS_OUTPUT_BUCKET, corpus_blob)
+    except Exception:
+        logger.warning("Écriture corpus.json échouée pour job %s — non bloquant.", job_id, exc_info=True)
 
 
 # ── FastAPI ───────────────────────────────────────────────────────────────────

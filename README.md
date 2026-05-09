@@ -64,9 +64,16 @@ Worker Cloud Run GPU (NVIDIA L4 — démarrait à zéro, cold start ~2 min)
     │  [15] Upload .md → gs://stt-outputs-stt-reunion/jobs/{job_id}/
     │  [16] Met le job en { status: "done" } dans Firestore
     │  [17] Envoie email avec .md en pièce jointe
-    │  [18] S'éteint automatiquement (scale-to-zero)
+    │  [18] Écrit corpus.json → gs://stt-outputs-stt-reunion/jobs/{job_id}/corpus.json
+    │  [19] S'éteint automatiquement (scale-to-zero)
     ▼
 Utilisateur reçoit email avec transcription (~15-30 min après l'upload)
+
+VM OVH — cron toutes les minutes
+    │  [20] corpus_importer.py lit les corpus.json depuis GCS
+    │  [21] INSERT dans PostgreSQL (stt_reunion.transcriptions) si non importé
+    ▼
+Corpus durable pour knowledge graph / RAG
 ```
 
 ---
@@ -163,6 +170,30 @@ gsutil cp gs://stt-outputs-stt-reunion/jobs/JOB_ID/audio_transcription.md ./tran
 
 ---
 
+## Corpus PostgreSQL
+
+Chaque transcription est archivée dans une base PostgreSQL sur la VM OVH (`10.0.10.130`) pour constituer un corpus durable (future utilisation : knowledge graph, RAG, embeddings).
+
+**Fonctionnement :**
+1. Le worker Cloud Run écrit un `corpus.json` dans GCS après chaque transcription (non bloquant)
+2. Un script cron sur la VM OVH lit GCS toutes les minutes et insère les nouveaux fichiers dans PostgreSQL
+3. PostgreSQL reste sur `localhost` — port 5432 jamais exposé à Internet
+
+```bash
+# Vérifier les dernières transcriptions importées (sur la VM OVH)
+ssh farid@10.0.10.130
+psql -U stt_worker -d stt_reunion -h localhost \
+  -c "SELECT job_id, email, language, audio_duration, processed_at FROM transcriptions ORDER BY processed_at DESC LIMIT 10;"
+
+# Logs du cron importer
+tail -f /var/log/corpus_importer.log
+
+# Vérifier le corpus.json d'un job dans GCS
+gsutil cat gs://stt-outputs-stt-reunion/jobs/JOB_ID/corpus.json | python3 -m json.tool | head -30
+```
+
+---
+
 ## Gestion des secrets
 
 ```bash
@@ -208,6 +239,7 @@ stt_reunion2/
     ├── Dockerfile.cloudrun     # Image interface (python:3.11-slim)
     ├── Dockerfile.worker       # Image worker (nvidia/cuda:12.1.1 + WhisperX)
     ├── cloudbuild.worker.yaml  # Build Cloud Build (évite timeout réseau local)
+    ├── corpus_importer.py      # Cron OVH : GCS → PostgreSQL (corpus)
     ├── requirements.cloudrun.txt
     ├── requirements.worker.txt
     ├── requirements.cloud.txt
