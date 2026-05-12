@@ -89,6 +89,7 @@ def _process_job(db: firestore.Client, job_id: str, job: dict) -> None:
     meeting_subject: str = job.get("meeting_subject", "")
     meeting_date: str = job.get("meeting_date", "")[:10]
     meeting_attendees: list = job.get("meeting_attendees", [])
+    allow_corpus: bool = job.get("allow_corpus", True)
 
     _, _, bucket_name, blob_name = gcs_path.split("/", 3)
 
@@ -133,6 +134,10 @@ def _process_job(db: firestore.Client, job_id: str, job: dict) -> None:
         meeting_date=meeting_date,
     )
     logger.info("Job %s terminé, email envoyé à %s.", job_id, email)
+
+    if not allow_corpus:
+        logger.info("Job %s — utilisateur a refusé la conservation, corpus.json non écrit.", job_id)
+        return
 
     try:
         def _to_json_safe(obj):

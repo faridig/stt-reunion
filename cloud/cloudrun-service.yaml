@@ -47,6 +47,12 @@ spec:
             value: "0.0.0.0:4180"
           - name: OAUTH2_PROXY_COOKIE_SECURE
             value: "true"
+          - name: OAUTH2_PROXY_COOKIE_REFRESH
+            value: "45m"
+          - name: OAUTH2_PROXY_COOKIE_EXPIRE
+            value: "8h"
+          - name: OAUTH2_PROXY_SESSION_STORE_TYPE
+            value: "cookie"
           - name: OAUTH2_PROXY_CLIENT_SECRET
             valueFrom:
               secretKeyRef:

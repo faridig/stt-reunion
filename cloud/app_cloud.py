@@ -18,7 +18,7 @@ import httpx
 import google.auth
 import google.auth.transport.requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from google.cloud import firestore, storage, tasks_v2
 from google.cloud.firestore import SERVER_TIMESTAMP
@@ -81,7 +81,7 @@ def _generate_signed_url(job_id: str, suffix: str) -> tuple[str, str]:
 
     url = blob.generate_signed_url(
         version="v4",
-        expiration=datetime.timedelta(hours=1),
+        expiration=datetime.timedelta(hours=3),
         method="PUT",
         service_account_email=credentials.service_account_email,
         access_token=credentials.token,
@@ -92,6 +92,7 @@ def _generate_signed_url(job_id: str, suffix: str) -> tuple[str, str]:
 def _create_job(
     job_id: str, gcs_path: str, email: str, model: str, suffix: str,
     meeting_subject: str = "", meeting_date: str = "", meeting_attendees: list = None,
+    allow_corpus: bool = True,
 ) -> None:
     _db().collection(FIRESTORE_COLLECTION).document(job_id).set({
         "job_id": job_id,
@@ -103,6 +104,7 @@ def _create_job(
         "meeting_subject": meeting_subject,
         "meeting_date": meeting_date,
         "meeting_attendees": meeting_attendees or [],
+        "allow_corpus": allow_corpus,
         "created_at": SERVER_TIMESTAMP,
         "started_at": None,
         "finished_at": None,
@@ -150,6 +152,7 @@ class GenerateUrlRequest(BaseModel):
     meeting_date: str = ""
     meeting_attendees: list[str] = []
     email: str = ""  # fallback si X-Auth-Request-Email manquant
+    allow_corpus: bool = True  # consentement stockage corpus (BDD)
 
 
 class GenerateUrlResponse(BaseModel):
@@ -170,7 +173,14 @@ PAGE_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Transcription de réunions — NxtFood</title>
+<title>NxtFood Meet</title>
+<link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#E72377">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NxtFood Meet">
+<link rel="apple-touch-icon" href="/static/assets/icon-192.png">
 <style>
 @font-face {
   font-family: 'Cocogoose Pro';
@@ -589,7 +599,7 @@ input[type=email]:focus {
 
     <div class="rec-panel">
       <div class="rec-timer" id="rec-timer">00:00</div>
-      <div class="rec-limit">Max 90 min &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
+      <div class="rec-limit">Max 2h30 &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
       <div class="rec-meter" id="rec-meter"></div>
       <div class="rec-controls">
         <button class="btn-rec btn-rec-start" id="btn-rec-start" onclick="recStart()">⏺ REC</button>
@@ -620,6 +630,12 @@ input[type=email]:focus {
         <option value="">— Réunion sans titre —</option>
       </select>
       <div id="err-meeting" class="alert alert-err hidden"></div>
+
+      <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin-top:8px;font-size:12px;color:rgba(255,255,255,0.7);text-transform:none;letter-spacing:0;font-weight:400;line-height:1.4;">
+        <input type="checkbox" id="allow-corpus" checked
+          style="margin-top:2px;width:16px;height:16px;accent-color:#E72377;flex-shrink:0;cursor:pointer;">
+        <span>Conserver la retranscription pour amélioration du service IA</span>
+      </label>
 
       <div class="progress-wrap hidden" id="progress-wrap">
         <div class="progress-track">
@@ -720,7 +736,7 @@ async function startUpload() {
     const resp = await fetch('/api/generate-url', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({suffix: '.wav', model: 'large-v3', meeting_subject: meetingSubject, meeting_date: meetingDate, meeting_attendees: meetingAttendees, email: userEmail}),
+      body: JSON.stringify({suffix: '.wav', model: 'large-v3', meeting_subject: meetingSubject, meeting_date: meetingDate, meeting_attendees: meetingAttendees, email: userEmail, allow_corpus: document.getElementById('allow-corpus').checked}),
     });
     if (!resp.ok) {
       const d = await resp.json().catch(() => ({}));
@@ -863,7 +879,7 @@ registerProcessor('pcm-capture', PcmCapture);
 `;
 
 const REC_SAMPLE_RATE = 16000;
-const MAX_REC_SEC     = 90 * 60;
+const MAX_REC_SEC     = 150 * 60;
 const BAR_COUNT       = 14;
 
 let recState    = 'idle'; // idle | recording | paused | done
@@ -1142,6 +1158,10 @@ function audioToggle() {
     audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
   });
 })();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js');
+}
+
 </script>
 </body>
 </html>
@@ -1155,6 +1175,12 @@ function audioToggle() {
 @app.get("/", response_class=HTMLResponse)
 def index():
     return PAGE_HTML
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse("static/sw.js", media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/"})
 
 
 @app.get("/health")
@@ -1198,6 +1224,7 @@ def api_generate_url(req: GenerateUrlRequest, request: Request):
             meeting_subject=req.meeting_subject,
             meeting_date=req.meeting_date,
             meeting_attendees=req.meeting_attendees,
+            allow_corpus=req.allow_corpus,
         )
         return GenerateUrlResponse(job_id=job_id, upload_url=upload_url)
     except Exception as exc:
