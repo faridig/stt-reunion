@@ -16,6 +16,9 @@ spec:
       # ── Conteneur ingress : oauth2-proxy (reçoit le trafic externe) ──────────
       - name: oauth2-proxy
         image: OAUTH2_PROXY_IMAGE_PLACEHOLDER
+        args:
+          - --skip-auth-route=^/$
+          - --skip-auth-route=^/static/
         ports:
           - containerPort: 4180
         startupProbe:
@@ -42,7 +45,7 @@ spec:
           - name: OAUTH2_PROXY_SKIP_PROVIDER_BUTTON
             value: "true"
           - name: OAUTH2_PROXY_SCOPE
-            value: "openid email https://graph.microsoft.com/Calendars.Read"
+            value: "openid email offline_access https://graph.microsoft.com/Calendars.Read"
           - name: OAUTH2_PROXY_HTTP_ADDRESS
             value: "0.0.0.0:4180"
           - name: OAUTH2_PROXY_COOKIE_SECURE

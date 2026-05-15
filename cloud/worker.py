@@ -204,7 +204,7 @@ def process(req: JobRequest):
     job = doc.to_dict()
     status = job.get("status")
 
-    if status in ("done", "error"):
+    if status in ("done", "error", "processing"):
         logger.info("Job %s déjà en statut '%s' — ignoré.", req.job_id, status)
         return {"status": status}
 

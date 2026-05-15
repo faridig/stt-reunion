@@ -135,7 +135,8 @@ def _launch_job(job_id: str) -> None:
                 "service_account_email": f"stt-cloudrun-sa@{GCP_PROJECT}.iam.gserviceaccount.com",
                 "audience": WORKER_URL,
             },
-        }
+        },
+        "dispatch_deadline": datetime.timedelta(seconds=1800),
     }
     client.create_task(request={"parent": parent, "task": task})
     logger.info("Tâche Cloud Tasks créée pour %s", job_id)
@@ -168,18 +169,185 @@ class LaunchRequest(BaseModel):
 # HTML (page unique — pas de template séparé)
 # ---------------------------------------------------------------------------
 
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>accro·meet — connexion</title>
+<link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#1A1A1A">
+<style>
+@font-face {
+  font-family: 'Cocogoose Pro';
+  src: url('/static/fonts/Cocogoose-Pro-Bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cocogoose Pro';
+  src: url('/static/fonts/Cocogoose-Pro-Text-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --pink:   #E72377;
+  --black:  #1A1A1A;
+  --white:  #FFFFFF;
+}
+
+body {
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 400;
+  background: var(--black);
+  color: var(--white);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  text-align: center;
+  gap: 40px;
+}
+
+/* sticker badge */
+.am-lockup {
+  position: relative;
+  display: inline-block;
+  transform: rotate(-6deg);
+  filter: drop-shadow(5px 6px 0 rgba(0,0,0,0.55));
+}
+.am-lockup .am-logo {
+  display: block;
+  height: 130px;
+  width: auto;
+}
+.am-lockup .am-meet {
+  position: absolute;
+  right: -16px;
+  bottom: -14px;
+  background: var(--white);
+  color: var(--black);
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+  text-transform: lowercase;
+  letter-spacing: 0.28em;
+  padding: 7px 16px;
+  border-radius: 10px;
+  border: 2.5px solid var(--black);
+  transform: rotate(6deg);
+}
+@media (max-width: 480px) {
+  .am-lockup .am-logo { height: 88px; }
+  .am-lockup .am-meet { font-size: 13px; padding: 5px 12px; right: -10px; bottom: -10px; }
+}
+
+/* slogan */
+.slogan {
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 56px;
+  line-height: 0.9;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+.slogan .accent { color: var(--pink); }
+@media (max-width: 480px) {
+  .slogan { font-size: 36px; }
+}
+
+/* SSO link */
+.sso-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255,255,255,0.7);
+  text-decoration: none;
+  border-bottom: 1.5px solid rgba(255,255,255,0.25);
+  background: transparent;
+  border-left: none; border-right: none; border-top: none;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.sso-link:hover {
+  color: var(--white);
+  border-bottom-color: var(--white);
+}
+.sso-link .ms-logo {
+  display: inline-grid;
+  grid-template-columns: 8px 8px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.sso-link .ms-logo span { width: 8px; height: 8px; display: block; }
+
+/* footer */
+.foot {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(255,255,255,0.35);
+}
+</style>
+</head>
+<body>
+
+<div class="am-lockup" role="img" aria-label="accro·meet">
+  <img class="am-logo" src="/static/assets/accro-logo-pink.png" alt="ACCRO">
+  <span class="am-meet">· meet ·</span>
+</div>
+
+<h1 class="slogan">
+  ça transcrit<br><span class="accent">fort.</span>
+</h1>
+
+<a class="sso-link" href="/oauth2/start?rd=/">
+  <span class="ms-logo">
+    <span style="background:#F25022"></span>
+    <span style="background:#7FBA00"></span>
+    <span style="background:#00A4EF"></span>
+    <span style="background:#FFB900"></span>
+  </span>
+  Connexion SSO →
+</a>
+
+<div class="foot">accro·meet — by Farid Igouti</div>
+
+</body>
+</html>
+"""
+
+
 PAGE_HTML = """<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NxtFood Meet</title>
+<title>accro·meet</title>
 <link rel="manifest" href="/static/manifest.json">
 <meta name="theme-color" content="#E72377">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="NxtFood Meet">
+<meta name="apple-mobile-web-app-title" content="accro·meet">
 <link rel="apple-touch-icon" href="/static/assets/icon-192.png">
 <style>
 @font-face {
@@ -248,6 +416,39 @@ body {
 .logo-wrap img {
   height: 52px;
   filter: drop-shadow(2px 3px 0px rgba(0,0,0,0.3));
+}
+
+/* ── Sticker badge "accro·meet" ── */
+.am-lockup {
+  position: relative;
+  display: inline-block;
+  transform: rotate(-6deg);
+  filter: drop-shadow(4px 5px 0 rgba(0,0,0,0.35));
+}
+.am-lockup .am-logo {
+  display: block;
+  height: 78px;
+  width: auto;
+}
+.am-lockup .am-meet {
+  position: absolute;
+  right: -14px;
+  bottom: -10px;
+  background: var(--black);
+  color: var(--white);
+  font-family: 'Cocogoose Pro', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: lowercase;
+  letter-spacing: 0.24em;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--white);
+  transform: rotate(6deg);
+}
+@media (max-width: 480px) {
+  .am-lockup .am-logo { height: 58px; }
+  .am-lockup .am-meet { font-size: 11px; padding: 4px 10px; right: -8px; bottom: -8px; }
 }
 
 /* ── Card ── */
@@ -582,9 +783,12 @@ input[type=email]:focus {
 <img src="/static/assets/sticker-star-green.png"  class="deco deco-star-g" alt="">
 <img src="/static/assets/sticker-hand-rock.png"   class="deco deco-rock"   alt="">
 
-<!-- Logo -->
+<!-- Sticker badge "accro·meet" -->
 <div class="logo-wrap">
-  <img src="/static/assets/logo-white-on-transparent.png" alt="ACCRO / NxtFood">
+  <div class="am-lockup" role="img" aria-label="accro·meet">
+    <img class="am-logo" src="/static/assets/accro-logo-pink.png" alt="ACCRO">
+    <span class="am-meet">· meet ·</span>
+  </div>
 </div>
 
 <!-- Card principale -->
@@ -599,7 +803,7 @@ input[type=email]:focus {
 
     <div class="rec-panel">
       <div class="rec-timer" id="rec-timer">00:00</div>
-      <div class="rec-limit">Max 2h30 &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
+      <div class="rec-limit">Max 4h &nbsp;·&nbsp; <span id="rec-disk">0 MB sur disque</span></div>
       <div class="rec-meter" id="rec-meter"></div>
       <div class="rec-controls">
         <button class="btn-rec btn-rec-start" id="btn-rec-start" onclick="recStart()">⏺ REC</button>
@@ -627,7 +831,7 @@ input[type=email]:focus {
     <div id="send-section" class="send-section hidden">
       <label for="meeting-select">Réunion concernée</label>
       <select id="meeting-select" style="width:100%;padding:10px 12px;border-radius:10px;border:none;background:rgba(255,255,255,0.12);color:#fff;font-size:14px;margin-bottom:12px;">
-        <option value="">— Réunion sans titre —</option>
+        <option value="">⏳ Chargement des réunions…</option>
       </select>
       <div id="err-meeting" class="alert alert-err hidden"></div>
 
@@ -675,7 +879,7 @@ input[type=email]:focus {
 
 </div>
 
-<p class="page-footer">NxtFood · 100% végétal</p>
+<p class="page-footer">accro·meet — by NxtFood</p>
 
 <script>
 let uploadUrl = null;
@@ -685,24 +889,33 @@ let userEmail = '';
 
 // ── Chargement de l'email et du calendrier au démarrage ──────────────────────
 (async function init() {
-  try {
-    const me = await fetch('/api/me').then(r => r.json());
-    userEmail = me.email || '';
-    if (userEmail) {
-      document.getElementById('email-display').textContent = userEmail;
-    }
-  } catch(e) {}
+  const sel = document.getElementById('meeting-select');
 
-  try {
-    const meetings = await fetch('/api/calendar').then(r => r.json());
-    const sel = document.getElementById('meeting-select');
-    meetings.forEach(m => {
-      const opt = document.createElement('option');
-      opt.value = JSON.stringify({subject: m.subject, date: m.date, attendees: m.attendees || []});
-      opt.textContent = m.date + ' — ' + m.subject;
-      sel.appendChild(opt);
-    });
-  } catch(e) {}
+  const [meResult, calResult] = await Promise.allSettled([
+    fetch('/api/me').then(r => r.json()).catch(() => ({})),
+    fetch('/api/calendar')
+  ]);
+
+  if (meResult.status === 'fulfilled') {
+    userEmail = meResult.value.email || '';
+    if (userEmail) document.getElementById('email-display').textContent = userEmail;
+  }
+
+  sel.options[0].textContent = '— Sélectionner une réunion —';
+  if (calResult.status === 'fulfilled') {
+    const r = calResult.value;
+    if (r.status === 401) {
+      sel.options[0].textContent = '⚠️ Session expirée — rechargez la page';
+    } else if (r.ok) {
+      const meetings = await r.json();
+      meetings.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = JSON.stringify({subject: m.subject, date: m.date, attendees: m.attendees || []});
+        opt.textContent = m.date + ' — ' + m.subject;
+        sel.appendChild(opt);
+      });
+    }
+  }
 })();
 
 // ── Upload → GCS (appelé depuis le bouton "Envoyer pour transcription") ────────
@@ -879,7 +1092,7 @@ registerProcessor('pcm-capture', PcmCapture);
 `;
 
 const REC_SAMPLE_RATE = 16000;
-const MAX_REC_SEC     = 150 * 60;
+const MAX_REC_SEC     = 240 * 60;
 const BAR_COUNT       = 14;
 
 let recState    = 'idle'; // idle | recording | paused | done
@@ -1173,8 +1386,17 @@ if ('serviceWorker' in navigator) {
 # ---------------------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-def index():
+def index(request: Request):
+    email = (request.headers.get("X-Forwarded-Email", "")
+             or request.headers.get("X-Auth-Request-Email", ""))
+    if not email:
+        return LOGIN_HTML
     return PAGE_HTML
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login():
+    return LOGIN_HTML
 
 
 @app.get("/sw.js")
@@ -1243,7 +1465,7 @@ def api_me(request: Request):
 def api_calendar(request: Request):
     token = request.headers.get("X-Forwarded-Access-Token", "")
     if not token:
-        return []
+        raise HTTPException(status_code=401, detail="token_missing")
 
     today = datetime.datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     now = today.isoformat() + "Z"
@@ -1261,6 +1483,9 @@ def api_calendar(request: Request):
             timeout=10,
         )
         data = resp.json()
+        if resp.status_code in (401, 403):
+            logger.warning("Graph API calendrier %s : %s", resp.status_code, data)
+            raise HTTPException(status_code=401, detail="token_expired")
         if resp.status_code != 200:
             logger.warning("Graph API calendrier %s : %s", resp.status_code, data)
             return []
