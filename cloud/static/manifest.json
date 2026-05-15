@@ -1,7 +1,7 @@
 {
-  "name": "NxtFood Meet",
-  "short_name": "NxtFood Meet",
-  "description": "Transcription automatique de réunions",
+  "name": "accro·meet",
+  "short_name": "accro·meet",
+  "description": "Transcription automatique de réunions — ça transcrit fort.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
