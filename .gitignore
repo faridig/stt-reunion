@@ -5,6 +5,7 @@
 # Données générées
 outputs/
 temp/
+data/
 
 # Python
 __pycache__/
